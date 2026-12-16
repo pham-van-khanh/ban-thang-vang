@@ -30,7 +30,18 @@
 - [ ] Vòng góp ý UI với người dùng thật (1–2 buổi đá thử bằng prototype)
 - [ ] Điều chỉnh prototype theo quyết định ở các vấn đề mở (ví dụ áp dụng quy tắc phòng ngừa BR-OPEN-01 C)
 
-## Phase 3 – Backend & Database (ước tính 3–4 ngày)
+## Phase 3 – Backend & Database ✅ (16/12/2026, theo yêu cầu chủ dự án làm trước khi chốt BR-OPEN)
+
+> Đã làm theo **đúng hành vi của prototype**: Admin xử lý lượt bị chặn bằng FREE_POSITION/SKIP_TURN, link đội trưởng gửi riêng.
+> Khi chốt BR-OPEN, sửa **cả** `src/domain/draftEngine.ts` **và** RPC; test "đối chiếu với domain engine" sẽ báo nếu hai bên lệch nhau.
+
+- [x] `supabase/migrations/20261216000001_init.sql`: enum, bảng, constraint, trigger hết hạn và realtime, RLS deny-all, 17 RPC
+- [x] `supabase/migrations/20261216000002_cron_and_roster.sql`: pg_cron dọn dẹp hằng giờ, seed 23 thành viên
+- [x] `src/services/supabase/supabase.integration.test.ts`: 9 test (TC-I-01..09) pass trên Supabase local
+- [ ] ~~Rate limit `create_session`~~: không cần, vì chỉ Admin tạo được phiên (v0.2)
+
+Kế hoạch ban đầu:
+
 
 1. `supabase init`; dùng Supabase local (`supabase start`) để phát triển.
 2. Migration theo [DATABASE_DESIGN.md](DATABASE_DESIGN.md): enum → bảng → index → trigger → RLS → seed formations.
@@ -41,7 +52,15 @@
 
 **Tiêu chí xong:** mọi TC-U chạy đúng trên RPC; TC-C-01, TC-C-03, TC-P-01..07, TC-X-01..05 pass trên Supabase local.
 
-## Phase 4 – Integration (ước tính 2–3 ngày)
+## Phase 4 – Integration ✅ phần chính
+
+- [x] `SupabaseDraftService` (map `P0001` → `DraftError`), chọn bằng `VITE_DATA_SOURCE=supabase`, DevPanel tự ẩn
+- [x] Realtime Broadcast `draft:{id}` + Presence `presence:{id}`; E2E nhiều browser context: người xem thấy lượt pick sau khoảng 0,5–0,7 giây
+- [x] Sửa lỗi Modal bị panel khác đè lên (render qua portal)
+- [ ] Xuất ảnh trên iOS/Android thật, retry có backoff, tách mock khỏi bundle production
+
+Kế hoạch ban đầu:
+
 
 1. `src/services/supabase/SupabaseDraftService.ts` implement `DraftService` (map lỗi `P0001` sang `DraftError`).
 2. `VITE_DATA_SOURCE=supabase`; DevPanel tự ẩn (`devTools = null`).
@@ -55,7 +74,7 @@
 - Concurrency: script bắn song song `make_pick`; k6 cho 50 người xem.
 - CI GitHub Actions: `typecheck`, `test`, `build`, Playwright trên Supabase local.
 
-## Phase 6 – Deployment (ước tính 0,5 ngày)
+## Phase 6 – Deployment (ước tính 0,5 ngày) — hướng dẫn: [DEPLOYMENT.md](DEPLOYMENT.md)
 
 - Supabase project production: chạy migration (`supabase db push`), bật `pg_cron`.
 - Vercel: import repo, đặt env `VITE_DATA_SOURCE`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`; thêm header `Referrer-Policy: no-referrer`.

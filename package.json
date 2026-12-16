@@ -9,7 +9,13 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:integration": "bash scripts/test-integration.sh",
+    "db:start": "supabase start -x gotrue,storage-api,imgproxy,edge-runtime,logflare,vector,mailpit,studio,postgres-meta,supavisor",
+    "db:reset": "supabase db reset",
+    "db:stop": "supabase stop",
+    "dev:supabase": "vite --mode supabase",
+    "admin-key": "node scripts/admin-key-sql.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

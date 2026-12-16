@@ -122,14 +122,16 @@ Mỗi method của `DraftService` tương ứng với một Postgres function. T
 **Mã lỗi** (RPC `RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='<CODE>'`, client map sang `DraftError`):
 `NOT_FOUND, SESSION_EXPIRED, FORBIDDEN, INVALID_STATE, NOT_YOUR_TURN, STALE_TURN, PLAYER_NOT_FOUND, PLAYER_IS_CAPTAIN, PLAYER_ALREADY_PICKED, POSITION_NOT_PLAYABLE, POSITION_MISMATCH, TURN_NOT_BLOCKED, INVALID_SETUP`.
 
-**Xác thực (v0.2):** Admin dùng **một mã chung của CLB** (hash trong `club_settings`) cho mọi RPC Admin; đội trưởng dùng token riêng mỗi phiên (`session_access`). **Rate limit:** `verify_admin` giới hạn số lần thử sai theo IP (`current_setting('request.headers')` → `x-forwarded-for`).
+**Xác thực (v0.2):** Admin dùng **một mã chung của CLB** (hash trong `club_settings`) cho mọi RPC Admin; đội trưởng dùng token riêng mỗi phiên (`session_access`). **Rate limit:** *chưa làm.* Mã Admin sinh bằng `npm run admin-key` dài 32 ký tự ngẫu nhiên (192 bit), nên dò mã là không khả thi. Chỉ cần thêm rate limit theo IP nếu cho phép dùng mã ngắn.
+
+**Cài đặt (Phase 3–4):** `supabase/migrations/*.sql` và `src/services/supabase/supabaseDraftService.ts`. Hàm nội bộ nằm ở schema `app` (không expose qua API). Hàm `public.*` là `SECURITY DEFINER` với `search_path=''`, và chỉ 17 RPC trên được `GRANT EXECUTE` cho `anon`.
 
 ## 6. Realtime
 
 | Kênh | Cơ chế | Nội dung |
 |---|---|---|
 | `draft:{session_id}` – event `changed` | **Broadcast** do trigger `AFTER UPDATE ON draft_sessions` gửi bằng `realtime.send(...)` | `{ version }` – không có dữ liệu nghiệp vụ |
-| `draft:{session_id}` – presence | **Presence** – client `track({ role, side })` | Trạng thái online của Admin và đội trưởng, số người xem |
+| `presence:{session_id}` | **Presence** (kênh riêng) – client `track({ role, side })` | Trạng thái online của Admin và đội trưởng, số người xem |
 
 - `session_id` (UUID) chỉ có được sau khi gọi `get_session` với `code` đúng, nên topic không đoán được.
 - Presence do client tự khai báo, nên về lý thuyết có thể giả mạo "đội trưởng online". Rủi ro thấp vì đây chỉ là chỉ báo và không cấp quyền gì. Phương án chặt chẽ hơn nếu cần: RPC `heartbeat(token)` ghi `last_seen_at` vào `session_access`.
@@ -140,9 +142,9 @@ Mỗi method của `DraftService` tương ứng với một Postgres function. T
 | Mối đe dọa | Biện pháp |
 |---|---|
 | Giả mạo đội trưởng hoặc Admin | Token 192 bit ngẫu nhiên. Server chỉ lưu SHA-256. So khớp hash trong RPC |
-| Lộ token qua log hoặc Referer | Token nằm trong URL **fragment** `#k=` (trình duyệt không gửi fragment lên server). Thêm `Referrer-Policy: no-referrer` |
+| Lộ token qua log hoặc Referer | Token nằm trong URL **fragment** `#k=` (trình duyệt không gửi fragment lên server). `Referrer-Policy: no-referrer` (vercel.json) |
 | Người xem ghi dữ liệu | Không có quyền trên bảng; RPC ghi đều yêu cầu mã Admin hoặc token đội trưởng |
-| Đoán mã Admin | Mã ≥ 6 ký tự (khuyến nghị ≥ 16 ký tự ngẫu nhiên khi triển khai), chỉ lưu hash; rate limit `verify_admin` theo IP; `/admin#k=` bị xóa khỏi thanh địa chỉ ngay khi đọc |
+| Đoán mã Admin | Mã ≥ 6 ký tự (khuyến nghị ≥ 16 ký tự ngẫu nhiên khi triển khai), chỉ lưu hash; `npm run admin-key` sinh mã 32 ký tự ngẫu nhiên; `/admin#k=` bị xóa khỏi thanh địa chỉ ngay khi đọc |
 | Link đội trưởng bị gửi vào nhóm | Tạo lại link (thu hồi ngay); phương án "nhận ghế + Admin duyệt" chờ chốt (BR-OPEN-12) |
 | Đọc dữ liệu phiên khác | Không có SELECT trực tiếp. `get_session` cần `code` (khoảng 50 bit). Không có API liệt kê phiên |
 | Pick ngoài lượt / sai vị trí / double pick | Kiểm tra trong RPC + `FOR UPDATE` + unique constraint (xem DATABASE_DESIGN §5) |
@@ -157,7 +159,7 @@ Mỗi method của `DraftService` tương ứng với một Postgres function. T
 | Vercel | Hobby (miễn phí) | Static SPA, `vercel.json` rewrite về `index.html` |
 | Supabase | Free | Database nhỏ (mỗi phiên vài chục KB, tự xóa sau 49 giờ). Realtime đủ cho nhóm nhỏ. **Project Free bị tạm dừng sau một thời gian không hoạt động.** Có thể dùng GitHub Action cron gọi một RPC nhẹ hằng ngày để giữ project hoạt động, hoặc chấp nhận bật lại thủ công |
 
-Biến môi trường (Vercel): `VITE_DATA_SOURCE=supabase`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+Biến môi trường (Vercel): `VITE_DATA_SOURCE=supabase`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Các bước chi tiết: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## 9. Quyết định kiến trúc (ADR tóm tắt)
 

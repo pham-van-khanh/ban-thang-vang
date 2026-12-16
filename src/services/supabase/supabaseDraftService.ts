@@ -31,7 +31,8 @@ function toError(err: RpcError): Error {
     return new DraftError(code, err.details || undefined)
   }
   if (err.code === 'PGRST202') return new Error('Server chưa được cập nhật phiên bản mới (thiếu RPC).')
-  return new Error(navigator.onLine ? 'Không kết nối được máy chủ. Vui lòng thử lại.' : 'Mất kết nối mạng.')
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+  return new Error(offline ? 'Mất kết nối mạng.' : err.message || 'Không kết nối được máy chủ. Vui lòng thử lại.')
 }
 
 export class SupabaseDraftService implements DraftService {

@@ -115,11 +115,30 @@
 | TC-R-05 | Bàn phím | Tab qua thẻ cầu thủ, Enter để chọn, Esc đóng modal | ⏳ |
 | TC-R-06 | `prefers-reduced-motion` | Không có animation xoay/splash kéo dài | ⏳ |
 
+## 7b. Integration — Supabase thật (`src/services/supabase/supabase.integration.test.ts`)
+
+Chạy bằng `npm run test:integration` trên Supabase local. Kết quả 16/12/2026: **9/9 pass**; test ngẫu nhiên TC-I-07 đã chạy lặp 14 lần, đều pass.
+
+| ID | Kịch bản | Bao phủ | Trạng thái |
+|---|---|---|---|
+| TC-I-01 | anon `select`/`insert` trực tiếp 6 bảng → `42501` | BR-SEC, TC-P-* | ✅ |
+| TC-I-02 | Mã Admin đúng/sai/rỗng; `get_roster`, `list_sessions` sai mã → FORBIDDEN | BR-RL-02 | ✅ |
+| TC-I-03 | Thiết lập sai bị server từ chối (INVALID_SETUP) | BR-PL, BR-CP | ✅ |
+| TC-I-04 | Vai trò theo token; đội trưởng không gọi được RPC Admin; Admin không pick thay; NOT_YOUR_TURN, STALE_TURN, PLAYER_IS_CAPTAIN, POSITION_NOT_PLAYABLE, PLAYER_NOT_FOUND; tung xu 1 lần; đổi link thì token cũ mất quyền | BR-RL, BR-PK, BR-RD-03 | ✅ |
+| TC-I-05 | 5 request pick song song cùng lượt → đúng 1 OK, 4 STALE_TURN, DB có 1 lượt | TC-C-01, TC-C-03 | ✅ |
+| TC-I-06 | Thủ môn duy nhất bị pick → lượt sau bị chặn; POSITION_MISMATCH; chỉ Admin xử lý được; FREE_POSITION → `FREE_BY_ADMIN` | BR-EX-01 | ✅ |
+| TC-I-07 | Trận ngẫu nhiên 21 người: **mỗi lượt server trả về phải khớp 100% domain engine** (bên, vị trí, chính thức/dự bị, quy tắc, SKIP, trạng thái); reset giữ đồng xu và hạn phiên | Toàn bộ BR-PK/SQ/EX, BR-LC-05 | ✅ |
+| TC-I-08 | Realtime: subscribe `draft:{id}` → nhận `changed` khi Admin thao tác | BR-TECH | ✅ |
+| TC-I-09 | Phiên quá 48h → SESSION_EXPIRED mọi thao tác; không còn hiện ở "/"; `list_sessions` báo EXPIRED; `purge_expired` xóa hẳn | BR-LC-02/03 | ✅ |
+
+**E2E UI + Supabase** (script Playwright, mỗi vai một browser context riêng): sai mã Admin không vào được; trang "/" chỉ xem; token giả chỉ xem; đội trưởng pick qua UI, người xem ở context khác thấy lượt pick sau khoảng 0,5–0,7 giây (realtime, không đợi polling); đội sau bị bắt đúng vị trí; Admin kết thúc thì người xem thấy màn kết quả. Không có lỗi console. Phát hiện và sửa: modal xác nhận bị panel lịch sử đè lên, do bị render bên trong panel có `backdrop-filter`; nay render qua portal.
+
 ## 8. Cách chạy
 
 ```bash
 npm test           # Unit test (Vitest) – 27 test
 npm run typecheck  # TypeScript strict
+npm run db:start && npm run test:integration   # 9 test vào Supabase local (cần Docker)
 ```
 
 Phase 5 sẽ bổ sung: `@playwright/test` (E2E và responsive), test RPC trên Supabase local (`supabase start` + pgTAP hoặc Vitest gọi RPC), k6 cho TC-C-04.

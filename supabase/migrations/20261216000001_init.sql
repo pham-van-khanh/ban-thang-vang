@@ -881,6 +881,7 @@ end $$;
 -- =============================================================================
 -- Quyền thực thi: chỉ các RPC public được phép gọi từ API
 -- =============================================================================
+grant usage on schema public to anon, authenticated;   -- project mới có thể không cấp sẵn
 revoke execute on all functions in schema public from public, anon, authenticated;
 revoke execute on all functions in schema app from public, anon, authenticated;
 

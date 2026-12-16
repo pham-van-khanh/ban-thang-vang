@@ -2,7 +2,7 @@
 
 Website chia đội bóng đá sân 7 theo hình thức **Draft Pick** giữa hai đội trưởng, lấy cảm hứng từ Champion Select của Liên Minh Huyền Thoại. Người xem theo dõi realtime qua link, không cần đăng ký.
 
-> **Trạng thái:** Phase 1 (phân tích) đã xong, kèm **prototype tương tác chạy bằng mock data**. Chưa có backend thật. Xem [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
+> **Trạng thái:** đã có prototype (mock data) **và backend Supabase thật** (migrations, RPC, realtime, test tích hợp). **Đưa lên Internet:** xem [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Logic Draft vẫn theo các phương án đề xuất; 13 vấn đề mở trong BUSINESS_RULES §12 chưa được chốt.
 
 ## Chạy trên máy local
 
@@ -13,7 +13,9 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-Không cần cấu hình gì thêm: prototype mặc định dùng mock data (`VITE_DATA_SOURCE=mock`).
+Không cần cấu hình gì thêm: mặc định dùng mock data (`VITE_DATA_SOURCE=mock`).
+
+**Chạy với Supabase local** (cần Docker): `npm run db:start` → `npm run test:integration` (đồng thời đặt mã Admin local `local-admin-key-123456`) → `npm run dev:supabase`.
 
 | Lệnh | Mô tả |
 |---|---|
@@ -22,6 +24,10 @@ Không cần cấu hình gì thêm: prototype mặc định dùng mock data (`VI
 | `npm run typecheck` | Kiểm tra TypeScript |
 | `npm run build` | Typecheck và build production vào `dist/` |
 | `npm run preview` | Chạy thử bản build |
+| `npm run db:start` / `db:reset` / `db:stop` | Supabase local (Docker) |
+| `npm run test:integration` | 9 test RPC vào Supabase local (phân quyền, race, hết hạn, realtime, đối chiếu engine) |
+| `npm run dev:supabase` | UI dùng Supabase local |
+| `npm run admin-key` | Sinh mã Admin và câu SQL (chỉ chứa hash) để đặt trên Supabase |
 
 ## Dùng thử prototype
 
@@ -37,7 +43,7 @@ Không cần cấu hình gì thêm: prototype mặc định dùng mock data (`VI
 4. Gửi link đội trưởng cho từng người (copy hoặc chia sẻ trong khối **Chia sẻ đường dẫn**), rồi bấm **Mở phòng chờ** → **Tung đồng xu** → **Bắt đầu Draft**.
 5. Muốn thử nhiều vai trò trên một máy: bấm nút **DEV** (góc dưới trái; trên mobile là icon ở góc phải) và mở tab cho từng đội trưởng hoặc người xem. **Bot pick đến hết** cho phép xem nhanh màn kết quả; **Hết hạn ngay** để thử màn hết hạn.
 
-> **Lưu ý về mock:** dữ liệu được lưu trong `localStorage` của trình duyệt để giả lập database. Vì vậy các tab chỉ đồng bộ với nhau khi **cùng trình duyệt và cùng origin**; máy khác hoặc cửa sổ ẩn danh không thấy dữ liệu. Muốn xóa các phiên: DEV → **Xóa mọi phiên (mock)** (giữ danh sách đội và mã Admin). Muốn làm lại từ đầu (kể cả mã Admin): xóa key `fd-mock-db:v2` trong DevTools › Application › Local Storage. Ở production, dữ liệu nằm trên Supabase (Phase 3).
+> **Lưu ý về mock:** dữ liệu được lưu trong `localStorage` của trình duyệt để giả lập database. Vì vậy các tab chỉ đồng bộ với nhau khi **cùng trình duyệt và cùng origin**; máy khác hoặc cửa sổ ẩn danh không thấy dữ liệu. Muốn xóa các phiên: DEV → **Xóa mọi phiên (mock)** (giữ danh sách đội và mã Admin). Muốn làm lại từ đầu (kể cả mã Admin): xóa key `fd-mock-db:v2` trong DevTools › Application › Local Storage. Ở production, dữ liệu nằm trên Supabase và không có nút DEV.
 
 ## Tài liệu
 
@@ -51,6 +57,7 @@ Không cần cấu hình gì thêm: prototype mặc định dùng mock data (`VI
 | [UI_UX_DESIGN](docs/UI_UX_DESIGN.md) | Design concept, token, component, 6 màn hình, responsive, a11y |
 | [TEST_CASES](docs/TEST_CASES.md) | Ma trận test theo BR, trạng thái tự động hóa |
 | [DEVELOPMENT_PLAN](docs/DEVELOPMENT_PLAN.md) | Kế hoạch 6 phase, tiêu chí hoàn thành, rủi ro |
+| [DEPLOYMENT](docs/DEPLOYMENT.md) | **Đưa lên Internet**: Supabase + Vercel, đặt mã Admin, vận hành |
 
 ## Công nghệ
 
