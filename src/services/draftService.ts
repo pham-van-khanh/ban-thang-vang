@@ -1,0 +1,96 @@
+/**
+ * Hợp đồng giữa UI và backend. UI CHỈ phụ thuộc vào interface này.
+ *
+ * - Phase 1–2: `MockDraftService` (src/services/mock) — giả lập server bằng
+ *   localStorage + Web Locks + BroadcastChannel để demo realtime giữa nhiều tab.
+ * - Phase 3–4: `SupabaseDraftService` — mỗi method map 1-1 với một PostgreSQL RPC
+ *   (xem docs/ARCHITECTURE.md §5 và docs/DATABASE_DESIGN.md §6).
+ *
+ * Xác thực (BR-RL-02):
+ *  - Admin: MỘT mã Admin chung của CLB (`adminKey`), dùng ở khu vực /admin.
+ *  - Đội trưởng: token riêng của từng đội trong từng phiên (`/s/{code}#k={token}`).
+ *  - Người xem: không cần gì.
+ */
+import type { BlockedResolution } from '@/domain/draftEngine'
+import type { SetupInput } from '@/domain/setup'
+import type { DraftSnapshot, Position, RosterMember, SessionStatus, Side, Viewer } from '@/domain/types'
+
+export interface SessionView {
+  snapshot: DraftSnapshot
+  viewer: Viewer
+  /** Thời gian server tại thời điểm trả về — client dùng để tính lệch giờ cho countdown. */
+  serverNow: number
+}
+
+export interface CreateSessionResult {
+  code: string
+  captainTokens: Record<Side, string>
+  expiresAt: number
+}
+
+export interface SessionSummary {
+  code: string
+  matchName: string
+  status: SessionStatus
+  createdAt: number
+  expiresAt: number
+  playerCount: number
+}
+
+export interface PickRequest {
+  playerId: string
+  position: Position
+  expectedTurnNo: number
+}
+
+export interface PresenceState {
+  captains: Record<Side, boolean>
+  admin: boolean
+  viewers: number
+}
+
+export interface DraftService {
+  readonly kind: 'mock' | 'supabase'
+
+  // Admin — CLB
+  verifyAdmin(adminKey: string): Promise<boolean>
+  getRoster(adminKey: string): Promise<RosterMember[]>
+  saveRoster(adminKey: string, members: RosterMember[]): Promise<void>
+  listSessions(adminKey: string): Promise<SessionSummary[]>
+
+  // Công khai
+  /** Phiên mới nhất còn hạn — trang "/" hiển thị phiên này ở chế độ xem. */
+  getCurrentSessionCode(): Promise<string | null>
+  getSession(code: string, token?: string): Promise<SessionView>
+
+  // Admin — phiên (token = adminKey)
+  createSession(adminKey: string, input: SetupInput): Promise<CreateSessionResult>
+  updateSetup(code: string, token: string, input: SetupInput): Promise<void>
+  openWaitingRoom(code: string, token: string): Promise<void>
+  reopenSetup(code: string, token: string): Promise<void>
+  rotateCaptainLinks(code: string, token: string): Promise<Record<Side, string>>
+  flipCoin(code: string, token: string): Promise<void>
+  startDraft(code: string, token: string): Promise<void>
+  resetDraft(code: string, token: string): Promise<void>
+  endDraft(code: string, token: string): Promise<void>
+  resolveBlocked(code: string, token: string, resolution: BlockedResolution, expectedTurnNo: number): Promise<void>
+
+  // Captain (token = token đội trưởng)
+  makePick(code: string, token: string, req: PickRequest): Promise<void>
+
+  // Realtime
+  /** Gọi `onChange` mỗi khi phiên thay đổi (client sẽ refetch snapshot). */
+  subscribe(code: string, onChange: (version: number) => void): () => void
+  joinPresence(code: string, viewer: Viewer, onChange: (p: PresenceState) => void): () => void
+}
+
+/** Chỉ có ở mock — phục vụ demo/QA. */
+export interface DevTools {
+  /** Prototype: lần đầu vào /admin sẽ tự đặt mã Admin. Production: mã Admin được seed lúc triển khai. */
+  hasAdminKey(): Promise<boolean>
+  initAdminKey(adminKey: string): Promise<void>
+  getCaptainTokens(code: string): Promise<{ HOME: string; AWAY: string } | null>
+  setExpiresIn(code: string, ms: number): Promise<void>
+  botPick(code: string): Promise<void>
+  resetAll(): Promise<void>
+}

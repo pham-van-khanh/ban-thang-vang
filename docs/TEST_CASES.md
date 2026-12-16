@@ -1,0 +1,125 @@
+# Test Cases — Football Draft Sân 7
+
+> Phiên bản: 0.1 · Cập nhật: 2026-12-16
+>
+> **Trạng thái:** ✅ Automated (chạy bằng `npm test`) · 🧪 Đã kiểm tra trên prototype (E2E bằng Chrome headless, chưa đưa vào repo) · ⏳ Planned (theo phase).
+> **Loại:** U = Unit · I = Integration (RPC thật) · E = End-to-end · C = Concurrency · P = Permission · X = Expiration · R = Responsive.
+
+## 1. Domain — Draft Engine (`src/domain/draftEngine.test.ts`)
+
+| ID | BR | Loại | Kịch bản | Kết quả mong đợi | Trạng thái |
+|---|---|---|---|---|---|
+| TC-U-01 | PK-01 | U | Đội AWAY thắng tung đồng xu, pick 2 lượt | Lượt 1 AWAY (pick trước), lượt 2 HOME (vị trí bắt buộc), lượt 3 AWAY (cặp 2) | ✅ |
+| TC-U-02 | PK-01 | U | HOME pick khi đang là lượt AWAY | `NOT_YOUR_TURN` | ✅ |
+| TC-U-03 | PK-06 | U | Gửi `expectedTurnNo` cũ | `STALE_TURN` | ✅ |
+| TC-U-04 | LC-01 | U | Pick khi phiên đang WAITING | `INVALID_STATE` | ✅ |
+| TC-U-05 | PK-03 | U | A pick DF, B pick MF | `POSITION_MISMATCH`; B pick DF thì OK | ✅ |
+| TC-U-06 | PK-02 | U | A chọn lại vị trí FW của cặp trước | OK | ✅ |
+| TC-U-07 | PK-04 | U | Pick cầu thủ GK ở vị trí FW | `POSITION_NOT_PLAYABLE` | ✅ |
+| TC-U-08 | PL-04 | U | Cầu thủ DF/MF đã được pick ở DF, đội kia pick người này ở MF | `PLAYER_ALREADY_PICKED`; không còn trong danh sách available | ✅ |
+| TC-U-09 | CP-04 | U | Pick đội trưởng | `PLAYER_IS_CAPTAIN`; đội trưởng không có trong available | ✅ |
+| TC-U-10 | PK-07 | U | Pick ID không tồn tại | `PLAYER_NOT_FOUND` | ✅ |
+| TC-U-11 | CP-03 | U | Đội trưởng MF trong sơ đồ 2-3-1 | Còn 2 slot MF, pick MF vẫn vào STARTER | ✅ |
+| TC-U-12 | SQ-03 | U | Pick GK thứ 2 cho cùng một đội | `SUB` | ✅ |
+| TC-U-13 | PK-09 | U | A định pick GK cuối cùng | `wouldBlockFollower = true`; với DF còn người thì `false` | ✅ |
+| TC-U-14 | EX-01 | U | B không còn ai đá GK | `blocked = true`; pick vị trí khác bị `POSITION_MISMATCH` (không tự bỏ qua quy tắc) | ✅ |
+| TC-U-15 | EX-01 | U | Admin `FREE_POSITION` | B pick được vị trí bất kỳ, `positionRule = FREE_BY_ADMIN`, lượt sau về A | ✅ |
+| TC-U-16 | EX-01 | U | Admin `SKIP_TURN` | Ghi lượt SKIP (actor ADMIN), lượt 3 thuộc A | ✅ |
+| TC-U-17 | EX-01 | U | Xử lý ngoại lệ khi lượt không bị chặn | `TURN_NOT_BLOCKED` | ✅ |
+| TC-U-18 | END-01, EX-02 | U | 3 cầu thủ (số lẻ) | Tự COMPLETED/ALL_PICKED; A có nhiều hơn 1 người | ✅ |
+| TC-U-19 | EX-04 | U | Không ai được pick | `lineupIssues`: mỗi đội thiếu 4 vị trí; MF 1/3 | ✅ |
+| TC-U-20 | TECH-01 | U | Sau một lần pick | `version` tăng 1 | ✅ |
+
+## 2. Domain — Setup (`src/domain/setup.test.ts`)
+
+| ID | BR | Kịch bản | Kết quả mong đợi | Trạng thái |
+|---|---|---|---|---|
+| TC-U-21 | — | Setup hợp lệ 14 người | Không có lỗi | ✅ |
+| TC-U-22 | CP-01 | Thiếu tên trận, trùng đội trưởng, trùng màu | ≥ 3 lỗi | ✅ |
+| TC-U-23 | CP-02 | Đội trưởng chỉ đá GK nhưng được gán MF | Lỗi | ✅ |
+| TC-U-24 | FM-03 | Custom tổng 8; custom 2 GK | Lỗi "đúng 7", lỗi "1 thủ môn" | ✅ |
+| TC-U-25 | EX-02 | 5 người để pick | Cảnh báo số lẻ và chưa đủ người, **không** có lỗi | ✅ |
+| TC-U-26 | PL-07 | Nhập nhanh nhiều định dạng (`\|`, `-`, `:`, không dấu phân cách, số thứ tự, biệt danh, TM/HV/TV/TĐ, tên kết thúc bằng "Đ") | Parse đúng | ✅ |
+| TC-U-27 | PL-07 | Dòng thiếu vị trí hoặc vị trí lạ | Vẫn thêm cầu thủ, kèm cảnh báo | ✅ |
+
+## 3. End-to-end (prototype, đã chạy thủ công bằng script Playwright)
+
+| ID | Kịch bản | Kết quả | Trạng thái |
+|---|---|---|---|
+| TC-E-01 | Home → Tạo phiên → Điền dữ liệu mẫu → Tạo → Mở phòng chờ | Có link; trạng thái WAITING | 🧪 |
+| TC-E-02 | 4 tab (Admin, 2 Captain, Spectator) mở cùng phiên | Presence: 2 đội trưởng "Đã vào phòng" | 🧪 |
+| TC-E-03 | Admin tung đồng xu | Mọi tab thấy cùng đội thắng; reload thì kết quả không đổi | 🧪 |
+| TC-E-04 | Captain có lượt: tab DF → chọn thẻ → Khóa lựa chọn | Splash hiện ở tất cả các tab; tab đối ứng khóa sẵn DF | 🧪 |
+| TC-E-05 | Bot pick đến hết | COMPLETED; Result hiện 2 sân, dự bị, 16 lượt | 🧪 |
+| TC-E-06 | Dev: "Hết hạn ngay" | Admin và người xem đều chuyển sang Screen 06 | 🧪 |
+| TC-E-07 | Lượt bị chặn → Admin "Cho … chọn tự do" | Đội đối ứng thấy chip "Admin cho phép", pick được vị trí khác | 🧪 |
+| TC-E-08 | Xuất ảnh / Sao chép danh sách | Tải về PNG; clipboard có text | ⏳ (cần kiểm tra trên thiết bị thật: iOS Safari, Android Chrome) |
+| TC-E-09 | Admin Reset trong lúc DRAFTING | Về WAITING, giữ kết quả tung đồng xu, `expires_at` không đổi | ⏳ |
+| TC-E-10 | Admin "Chỉnh sửa thiết lập" sau khi đã tung đồng xu | Nút bị ẩn; RPC trả `INVALID_STATE` | ⏳ |
+
+## 3b. Danh sách đội & phân quyền theo đường dẫn (v0.2)
+
+| ID | Kịch bản | Kết quả | Trạng thái |
+|---|---|---|---|
+| TC-E-11 | Lần đầu vào `/admin` (prototype) → đặt mã Admin | Vào Bảng điều khiển; danh sách đội có 23 thành viên seed sẵn | 🧪 |
+| TC-E-12 | Tạo phiên: Chọn tất cả từ danh sách đội, chọn 2 đội trưởng | Phiên có 23 người; cảnh báo "GK: cần 2, chỉ có 1" và "số lẻ (21)" | 🧪 |
+| TC-E-13 | Mở `/` trên chính trình duyệt đã đăng nhập Admin | Badge "Người xem", không có nút điều khiển | 🧪 |
+| TC-E-14 | `/` khi không có phiên còn hạn | "Chưa có phiên Draft nào" | 🧪 |
+| TC-E-15 | Đội pick trước chọn GK duy nhất (Thanh Chu) | Cảnh báo trước khi khóa; đội kia bị chặn ngay lượt 2 (BR-OPEN-13) | 🧪 |
+| TC-E-16 | Sửa vị trí một người trong phiên | Danh sách đội không đổi (BR-RO-03) | ⏳ |
+| TC-P-09 | `/admin#k=` sai mã | Báo lỗi, quay về form đăng nhập; mã bị xóa khỏi thanh địa chỉ | ⏳ |
+| TC-P-10 | Gọi `create_session` / `save_roster` không có mã Admin | `FORBIDDEN` | ⏳ I |
+
+## 4. Concurrency
+
+| ID | Kịch bản | Kết quả mong đợi | Trạng thái |
+|---|---|---|---|
+| TC-C-01 | Captain gửi 2 request pick (2 cầu thủ khác nhau) cùng lúc từ 2 tab, cùng `expectedTurnNo` | 1 `OK`, 1 `STALE_TURN`; DB có đúng 1 lượt | 🧪 (mock, Web Locks) / ⏳ I (RPC) |
+| TC-C-02 | Double-click nút "Khóa lựa chọn" | Chỉ gửi 1 request (nút disable khi `pending`) | 🧪 |
+| TC-C-03 | 2 đội trưởng cùng pick một cầu thủ (bằng cách giả lập lượt) | Unique `(session_id, player_id)` chặn | ⏳ I |
+| TC-C-04 | 50 client `get_session` đồng thời trong lúc pick | Không ai đọc được trạng thái lỗi (snapshot nhất quán); p95 < 300ms | ⏳ I (k6) |
+| TC-C-05 | Admin Reset đúng lúc Captain pick | Hai thao tác chạy tuần tự; thao tác sau nhận `STALE_TURN` hoặc `INVALID_STATE` | ⏳ I |
+
+## 5. Permission
+
+| ID | Kịch bản | Kết quả mong đợi | Trạng thái |
+|---|---|---|---|
+| TC-P-01 | Token giả gọi `make_pick` | `FORBIDDEN` | 🧪 |
+| TC-P-02 | Spectator (không token) gọi mọi RPC ghi | `FORBIDDEN` | ⏳ I |
+| TC-P-03 | Captain gọi `flip_coin`, `reset_draft`, `end_draft` | `FORBIDDEN` | ⏳ I |
+| TC-P-04 | Captain HOME pick trong lượt AWAY | `NOT_YOUR_TURN` | ✅ U / ⏳ I |
+| TC-P-05 | Dùng anon key `select * from draft_sessions` (REST) | 0 dòng hoặc lỗi quyền (RLS deny-all) | ⏳ I |
+| TC-P-06 | `get_session` không bao giờ trả `token_hash` | Response JSON không có khóa token nào | ⏳ I |
+| TC-P-07 | Token đội trưởng cũ sau khi rotate | Thành Spectator | ⏳ I |
+| TC-P-08 | Bundle production không chứa service-role key | `grep` trong `dist/` không thấy | ⏳ (CI) |
+
+## 6. Expiration
+
+| ID | Kịch bản | Kết quả mong đợi | Trạng thái |
+|---|---|---|---|
+| TC-X-01 | `expires_at` = `created_at` + 48h | Đúng tới từng giây; UPDATE `created_at` bị chặn | ⏳ I |
+| TC-X-02 | Reset, hoàn thành, reload | `expires_at` không đổi | ⏳ I |
+| TC-X-03 | Gọi RPC lúc `now ≥ expires_at` | `SESSION_EXPIRED` | ⏳ I |
+| TC-X-04 | Client đang ở Draft Room khi đồng hồ về 0 | Chuyển ngay sang Screen 06 | 🧪 |
+| TC-X-05 | Cron chạy với phiên hết hạn hơn 1 giờ | Dòng bị xóa, cascade hết bảng con; formation custom mồ côi bị xóa | ⏳ I |
+| TC-X-06 | Đồng hồ máy client lệch 10 phút | Countdown vẫn đúng theo giờ server | ⏳ E |
+
+## 7. Responsive & UX
+
+| ID | Thiết bị | Kiểm tra | Trạng thái |
+|---|---|---|---|
+| TC-R-01 | 1440×900 | Draft Room 3 cột; không có scroll ngang | 🧪 |
+| TC-R-02 | 390×844 (iPhone 14) | Tab Đội 1/Chọn/Đội 2/Lịch sử; ConfirmBar dính đáy và không bị che | 🧪 |
+| TC-R-03 | 360×640 (Android nhỏ) | Thẻ 2 cột không vỡ chữ; header không xuống dòng | ⏳ |
+| TC-R-04 | iOS Safari | Safe-area; xuất ảnh mở Share Sheet | ⏳ |
+| TC-R-05 | Bàn phím | Tab qua thẻ cầu thủ, Enter để chọn, Esc đóng modal | ⏳ |
+| TC-R-06 | `prefers-reduced-motion` | Không có animation xoay/splash kéo dài | ⏳ |
+
+## 8. Cách chạy
+
+```bash
+npm test           # Unit test (Vitest) – 27 test
+npm run typecheck  # TypeScript strict
+```
+
+Phase 5 sẽ bổ sung: `@playwright/test` (E2E và responsive), test RPC trên Supabase local (`supabase start` + pgTAP hoặc Vitest gọi RPC), k6 cho TC-C-04.

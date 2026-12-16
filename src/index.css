@@ -1,0 +1,70 @@
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap');
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Chakra Petch', 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+
+  --color-bg: #060a13;
+  --color-bg-elev: #0a101d;
+  --color-panel: #0e1626;
+  --color-panel-2: #131d31;
+  --color-line: rgb(148 163 184 / 0.12);
+  --color-line-strong: rgb(148 163 184 / 0.24);
+  --color-fg: #e6edf7;
+  --color-muted: #8b98ad;
+  --color-gold: #f0c75e;
+  --color-pitch: #0f3d2a;
+  --color-pitch-2: #0c3323;
+
+  --animate-pulse-ring: pulse-ring 1.8s ease-out infinite;
+  --animate-shimmer: shimmer 2.4s linear infinite;
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 var(--ring-color, rgb(56 189 248 / 0.55)); }
+  70% { box-shadow: 0 0 0 14px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+
+@layer base {
+  html, body, #root { min-height: 100%; }
+  body {
+    @apply bg-bg text-fg font-sans antialiased;
+    background-image:
+      radial-gradient(1200px 600px at 10% -10%, rgb(59 130 246 / 0.10), transparent 60%),
+      radial-gradient(1000px 600px at 110% 0%, rgb(239 68 68 / 0.08), transparent 60%);
+    background-attachment: fixed;
+  }
+  ::selection { background: rgb(240 199 94 / 0.35); }
+  * { scrollbar-width: thin; scrollbar-color: rgb(148 163 184 / 0.25) transparent; }
+  :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-line bg-panel/80 backdrop-blur-sm;
+  }
+  .hud-label {
+    @apply font-display text-[11px] font-semibold uppercase tracking-[0.18em] text-muted;
+  }
+  .clip-corner {
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  }
+  .pitch-lines {
+    background:
+      linear-gradient(to bottom, transparent calc(50% - 1px), rgb(255 255 255 / 0.18) calc(50% - 1px), rgb(255 255 255 / 0.18) calc(50% + 1px), transparent calc(50% + 1px)),
+      repeating-linear-gradient(to bottom, var(--color-pitch) 0 12.5%, var(--color-pitch-2) 12.5% 25%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

@@ -1,0 +1,190 @@
+/**
+ * SUPABASE — implementation production (Phase 3–4).
+ *
+ *  - Mỗi method gọi đúng 1 PostgreSQL RPC (supabase/migrations/*_init.sql). Server kiểm tra quyền,
+ *    lượt, vị trí… trong transaction có khóa dòng; client không tự quyết định gì (BR-TECH-01).
+ *  - Chỉ dùng anon key. Bảng bị RLS chặn hoàn toàn, anon chỉ được EXECUTE các RPC public.
+ *  - Realtime: trigger DB phát `changed` lên kênh Broadcast `draft:{sessionId}` → client refetch.
+ *  - Presence: kênh riêng `presence:{sessionId}`; chỉ để HIỂN THỊ ai đang online,
+ *    không dùng để phân quyền (vai trò thật luôn do server xác định qua token).
+ */
+import type { SupabaseClient, RealtimeChannel } from '@supabase/supabase-js'
+import type { BlockedResolution } from '@/domain/draftEngine'
+import { DraftError, type DraftErrorCode, ERROR_MESSAGE } from '@/domain/errors'
+import type { SetupInput } from '@/domain/setup'
+import type { RosterMember, Side, Viewer } from '@/domain/types'
+import { uuid } from '@/lib/crypto'
+import type { CreateSessionResult, DraftService, PickRequest, PresenceState, SessionSummary, SessionView } from '../draftService'
+
+const KNOWN_CODES = new Set(Object.keys(ERROR_MESSAGE))
+
+interface RpcError {
+  code?: string
+  message?: string
+  details?: string | null
+}
+
+/** Lỗi nghiệp vụ từ DB (SQLSTATE P0001, message = mã lỗi) → DraftError; lỗi khác → Error thường. */
+function toError(err: RpcError): Error {
+  if (err.code === 'P0001' && err.message && KNOWN_CODES.has(err.message)) {
+    const code = err.message as DraftErrorCode
+    return new DraftError(code, err.details || undefined)
+  }
+  if (err.code === 'PGRST202') return new Error('Server chưa được cập nhật phiên bản mới (thiếu RPC).')
+  return new Error(navigator.onLine ? 'Không kết nối được máy chủ. Vui lòng thử lại.' : 'Mất kết nối mạng.')
+}
+
+export class SupabaseDraftService implements DraftService {
+  readonly kind = 'supabase' as const
+  /** code → session id (kênh realtime đặt theo id). */
+  private readonly ids = new Map<string, string>()
+
+  constructor(private readonly db: SupabaseClient) {}
+
+  private async rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+    const { data, error } = await this.db.rpc(fn, args)
+    if (error) {
+      if (import.meta.env.DEV) console.warn(`[rpc ${fn}]`, error)
+      throw toError(error)
+    }
+    return data as T
+  }
+
+  // ------------------------------------------------------------ Admin — CLB
+  verifyAdmin(adminKey: string) {
+    return this.rpc<boolean>('verify_admin', { p_key: adminKey })
+  }
+
+  getRoster(adminKey: string) {
+    return this.rpc<RosterMember[]>('get_roster', { p_key: adminKey })
+  }
+
+  async saveRoster(adminKey: string, members: RosterMember[]) {
+    await this.rpc('save_roster', { p_key: adminKey, p_members: members })
+  }
+
+  listSessions(adminKey: string) {
+    return this.rpc<SessionSummary[]>('list_sessions', { p_key: adminKey })
+  }
+
+  // ------------------------------------------------------------ Công khai
+  getCurrentSessionCode() {
+    return this.rpc<string | null>('get_current_session')
+  }
+
+  async getSession(code: string, token?: string) {
+    const view = await this.rpc<SessionView>('get_session', { p_code: code, p_token: token ?? null })
+    this.ids.set(view.snapshot.code, view.snapshot.id)
+    return view
+  }
+
+  // ------------------------------------------------------------ Admin — phiên
+  createSession(adminKey: string, input: SetupInput) {
+    return this.rpc<CreateSessionResult>('create_session', { p_key: adminKey, p_payload: input })
+  }
+
+  async updateSetup(code: string, token: string, input: SetupInput) {
+    await this.rpc('update_setup', { p_code: code, p_token: token, p_payload: input })
+  }
+
+  async openWaitingRoom(code: string, token: string) {
+    await this.rpc('open_waiting_room', { p_code: code, p_token: token })
+  }
+
+  async reopenSetup(code: string, token: string) {
+    await this.rpc('reopen_setup', { p_code: code, p_token: token })
+  }
+
+  rotateCaptainLinks(code: string, token: string) {
+    return this.rpc<Record<Side, string>>('rotate_captain_links', { p_code: code, p_token: token })
+  }
+
+  async flipCoin(code: string, token: string) {
+    await this.rpc('flip_coin', { p_code: code, p_token: token })
+  }
+
+  async startDraft(code: string, token: string) {
+    await this.rpc('start_draft', { p_code: code, p_token: token })
+  }
+
+  async resetDraft(code: string, token: string) {
+    await this.rpc('reset_draft', { p_code: code, p_token: token })
+  }
+
+  async endDraft(code: string, token: string) {
+    await this.rpc('end_draft', { p_code: code, p_token: token })
+  }
+
+  async resolveBlocked(code: string, token: string, resolution: BlockedResolution, expectedTurnNo: number) {
+    await this.rpc('resolve_blocked', { p_code: code, p_token: token, p_resolution: resolution, p_expected_turn_no: expectedTurnNo })
+  }
+
+  // ------------------------------------------------------------ Đội trưởng
+  async makePick(code: string, token: string, req: PickRequest) {
+    await this.rpc('make_pick', {
+      p_code: code,
+      p_token: token,
+      p_player_id: req.playerId,
+      p_position: req.position,
+      p_expected_turn_no: req.expectedTurnNo,
+    })
+  }
+
+  // ------------------------------------------------------------ Realtime
+  /** Lấy session id cho code (đã cache từ getSession; nếu chưa có thì hỏi server). */
+  private async sessionId(code: string): Promise<string | null> {
+    const upper = code.toUpperCase()
+    const cached = this.ids.get(upper)
+    if (cached) return cached
+    try {
+      return (await this.getSession(upper)).snapshot.id
+    } catch {
+      return null
+    }
+  }
+
+  /** Mở kênh bất đồng bộ nhưng trả về hàm hủy đồng bộ (đúng hợp đồng DraftService). */
+  private openChannel(code: string, make: (id: string) => RealtimeChannel): () => void {
+    let channel: RealtimeChannel | null = null
+    let closed = false
+    void this.sessionId(code).then((id) => {
+      if (!id || closed) return
+      channel = make(id)
+    })
+    return () => {
+      closed = true
+      if (channel) void this.db.removeChannel(channel)
+    }
+  }
+
+  subscribe(code: string, onChange: (version: number) => void) {
+    return this.openChannel(code, (id) =>
+      this.db
+        .channel(`draft:${id}`)
+        .on('broadcast', { event: 'changed' }, (msg) => onChange(Number(msg.payload?.version ?? 0)))
+        .subscribe(),
+    )
+  }
+
+  joinPresence(code: string, viewer: Viewer, onChange: (p: PresenceState) => void) {
+    const key = uuid()
+    return this.openChannel(code, (id) => {
+      const ch = this.db.channel(`presence:${id}`, { config: { presence: { key } } })
+      ch.on('presence', { event: 'sync' }, () => {
+        const list = Object.values(ch.presenceState<{ role: Viewer['role']; side: Side | null }>()).map((metas) => metas[0])
+        onChange({
+          captains: {
+            HOME: list.some((p) => p?.role === 'CAPTAIN' && p.side === 'HOME'),
+            AWAY: list.some((p) => p?.role === 'CAPTAIN' && p.side === 'AWAY'),
+          },
+          admin: list.some((p) => p?.role === 'ADMIN'),
+          viewers: list.length,
+        })
+      })
+      ch.subscribe((status) => {
+        if (status === 'SUBSCRIBED') void ch.track({ role: viewer.role, side: viewer.side ?? null })
+      })
+      return ch
+    })
+  }
+}
