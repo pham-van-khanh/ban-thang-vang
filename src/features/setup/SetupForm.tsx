@@ -68,7 +68,7 @@ export function SetupForm({
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-3 pb-32 pt-5 sm:px-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="hud-label">{mode === 'create' ? 'Bước 1 · Tạo phiên Draft' : 'Chỉnh sửa thiết lập'}</div>
+          <div className="hud-label">{mode === 'create' ? 'Bước 1 · Tạo phiên chia đội' : 'Chỉnh sửa thiết lập'}</div>
           <h1 className="font-display text-3xl font-bold uppercase tracking-wide">Thiết lập trận đấu</h1>
         </div>
       </div>
@@ -124,7 +124,7 @@ export function SetupForm({
           </div>
           {mode === 'create' ? (
             <Button variant="primary" size="lg" className="w-full sm:w-auto" loading={busy === 'create'} onClick={guard(() => onCreate?.(input))}>
-              <Rocket className="size-5" /> Tạo phiên Draft
+              <Rocket className="size-5" /> Tạo phiên chia đội
             </Button>
           ) : (
             <>

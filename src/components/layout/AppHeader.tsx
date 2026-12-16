@@ -7,19 +7,16 @@ import { Countdown } from './Countdown'
 const STATUS_LABEL: Record<SessionStatus, string> = {
   CREATED: 'Đang thiết lập',
   WAITING: 'Phòng chờ',
-  DRAFTING: 'Đang Draft',
+  DRAFTING: 'Đang pick',
   COMPLETED: 'Hoàn thành',
   EXPIRED: 'Hết hạn',
 }
 
-export function Logo({ className, compact }: { className?: string; compact?: boolean }) {
+export function Logo({ className }: { className?: string; compact?: boolean }) {
   return (
-    <Link to="/" className={cn('group flex items-center gap-2', className)}>
-      <span className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-sky-500 to-rose-500 font-display text-sm font-bold text-white shadow-lg shadow-sky-500/20 transition group-hover:rotate-6">
-        7
-      </span>
-      <span className={cn('font-display text-base font-bold uppercase tracking-[0.2em]', compact && 'hidden sm:inline')}>
-        Draft<span className="text-gold">·</span>7
+    <Link to="/" className={cn('group flex shrink-0 items-center', className)} aria-label="Pick đội – về trang chủ">
+      <span className="font-display text-lg font-bold tracking-wide transition group-hover:text-gold">
+        Pick <span className="text-gold">đội</span>
       </span>
     </Link>
   )

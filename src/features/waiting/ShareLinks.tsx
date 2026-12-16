@@ -61,7 +61,7 @@ function LinkRow({ icon, label, hint, url, secret, share }: { icon: React.ReactN
         {hint && <div className="text-[10px] text-muted/70">{hint}</div>}
       </div>
       {url && share && typeof navigator.share === 'function' && (
-        <Button size="icon" variant="ghost" aria-label={`Chia sẻ ${label}`} onClick={() => navigator.share({ url, title: 'Football Draft – Sân 7' }).catch(() => {})}>
+        <Button size="icon" variant="ghost" aria-label={`Chia sẻ ${label}`} onClick={() => navigator.share({ url, title: 'Pick đội – Sân 7' }).catch(() => {})}>
           <Share2 className="size-4" />
         </Button>
       )}

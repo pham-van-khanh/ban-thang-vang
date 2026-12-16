@@ -93,7 +93,7 @@ export function validateSetup(input: SetupInput): SetupIssue[] {
   // Pool size
   const pickable = input.players.filter((p) => p.id !== home.captainId && p.id !== away.captainId)
   if (home.captainId && away.captainId) {
-    if (pickable.length === 0) err('players', 'Cần ít nhất 1 cầu thủ ngoài hai đội trưởng để Draft.')
+    if (pickable.length === 0) err('players', 'Cần ít nhất 1 cầu thủ ngoài hai đội trưởng để pick.')
     else if (pickable.length < (PLAYERS_ON_FIELD - 1) * 2)
       warn('players', `Chỉ có ${pickable.length} cầu thủ để pick — chưa đủ ${(PLAYERS_ON_FIELD - 1) * 2} người để hai đội có đủ 7 cầu thủ chính thức.`)
     if (pickable.length % 2 === 1)

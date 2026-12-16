@@ -44,7 +44,7 @@ function NoSession() {
       <main className="grid flex-1 place-items-center px-4 pb-20">
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="panel flex max-w-md flex-col items-center gap-4 p-8 text-center">
           <div className="grid size-16 place-items-center rounded-2xl bg-white/5 text-muted"><Radio className="size-8" /></div>
-          <h1 className="font-display text-2xl font-bold uppercase tracking-wide">Chưa có phiên Draft nào</h1>
+          <h1 className="font-display text-2xl font-bold uppercase tracking-wide">Chưa có phiên chia đội nào</h1>
           <p className="text-sm text-muted">Khi Admin tạo phiên chia đội, trang này sẽ tự hiển thị để mọi người theo dõi trực tiếp.</p>
           <Link to="/admin" className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-gold"><Shield className="size-3.5" /> Bạn là Admin?</Link>
         </motion.div>

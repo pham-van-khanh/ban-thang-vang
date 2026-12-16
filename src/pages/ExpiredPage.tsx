@@ -16,7 +16,7 @@ export function ExpiredPage({ reason = 'expired' }: { reason?: 'expired' | 'not_
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="panel flex max-w-md flex-col items-center gap-4 p-8 text-center">
           <div className="grid size-16 place-items-center rounded-2xl bg-rose-500/10 text-rose-300"><Icon className="size-8" /></div>
           <h1 className="font-display text-2xl font-bold uppercase tracking-wide">
-            {reason === 'expired' ? 'Phiên Draft đã hết hạn' : 'Không tìm thấy phiên'}
+            {reason === 'expired' ? 'Phiên chia đội đã hết hạn' : 'Không tìm thấy phiên'}
           </h1>
           <p className="text-sm text-muted">
             {reason === 'expired'

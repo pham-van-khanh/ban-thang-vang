@@ -14,7 +14,7 @@ export function Countdown({ expiresAt, className, compact }: { expiresAt: number
         urgent ? 'border-rose-400/40 bg-rose-500/10 text-rose-300' : 'border-line-strong bg-white/5 text-muted',
         className,
       )}
-      title="Thời gian còn lại của phiên Draft (48 giờ kể từ khi tạo)"
+      title="Thời gian còn lại của phiên (48 giờ kể từ khi tạo)"
     >
       <Hourglass className={cn('size-3.5', urgent && 'animate-pulse')} />
       {!compact && <span className="hidden sm:inline">Còn</span>}

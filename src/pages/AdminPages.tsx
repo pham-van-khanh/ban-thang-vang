@@ -130,7 +130,7 @@ function AdminLogin({ onLogin }: { onLogin: (key: string) => void }) {
 const STATUS_STYLE: Record<SessionStatus, [string, string]> = {
   CREATED: ['Đang thiết lập', 'bg-amber-400/15 text-amber-300'],
   WAITING: ['Phòng chờ', 'bg-sky-400/15 text-sky-300'],
-  DRAFTING: ['Đang Draft', 'bg-emerald-400/15 text-emerald-300'],
+  DRAFTING: ['Đang pick', 'bg-emerald-400/15 text-emerald-300'],
   COMPLETED: ['Hoàn thành', 'bg-violet-400/15 text-violet-300'],
   EXPIRED: ['Hết hạn', 'bg-white/5 text-muted'],
 }
@@ -175,11 +175,11 @@ function AdminDashboard({ adminKey, onLogout }: { adminKey: string; onLogout: ()
             <div className="hud-label flex items-center gap-1.5 text-gold"><Shield className="size-3.5" /> Admin</div>
             <h1 className="font-display text-3xl font-bold uppercase tracking-wide">Bảng điều khiển</h1>
           </div>
-          <Button variant="primary" size="lg" onClick={() => navigate('/admin/new')}><Plus className="size-5" /> Tạo phiên Draft</Button>
+          <Button variant="primary" size="lg" onClick={() => navigate('/admin/new')}><Plus className="size-5" /> Tạo phiên chia đội</Button>
         </div>
 
         <section className="panel p-4">
-          <h2 className="mb-1 flex items-center gap-2 font-display text-base font-bold uppercase tracking-wider"><Settings2 className="size-4 text-gold" /> Phiên Draft</h2>
+          <h2 className="mb-1 flex items-center gap-2 font-display text-base font-bold uppercase tracking-wider"><Settings2 className="size-4 text-gold" /> Phiên chia đội</h2>
           <p className="mb-3 text-xs text-muted">Trang chủ <code className="text-fg">/</code> luôn hiển thị phiên mới nhất còn hạn ở chế độ <b>chỉ xem</b>.</p>
           {sessions === null ? (
             <Loader2 className="size-5 animate-spin text-gold" />
@@ -272,7 +272,7 @@ export function AdminNewSessionPage() {
     try {
       const res = await draftService.createSession(auth.key, input)
       saveCaptainTokens(res.code, res.captainTokens, res.expiresAt)
-      toast.success('Đã tạo phiên Draft', 'Gửi link cho 2 đội trưởng rồi mở phòng chờ.')
+      toast.success('Đã tạo phiên chia đội', 'Gửi link cho 2 đội trưởng rồi mở phòng chờ.')
       navigate(`/admin/s/${res.code}`)
     } catch (e) {
       toast.error(isDraftError(e) ? e.message : 'Không tạo được phiên')

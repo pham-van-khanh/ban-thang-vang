@@ -15,8 +15,8 @@ export type DraftErrorCode =
   | 'INVALID_SETUP'
 
 export const ERROR_MESSAGE: Record<DraftErrorCode, string> = {
-  NOT_FOUND: 'Không tìm thấy phiên Draft.',
-  SESSION_EXPIRED: 'Phiên Draft đã hết hạn.',
+  NOT_FOUND: 'Không tìm thấy phiên chia đội.',
+  SESSION_EXPIRED: 'Phiên chia đội đã hết hạn.',
   FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
   INVALID_STATE: 'Thao tác không hợp lệ ở trạng thái hiện tại của phiên.',
   NOT_YOUR_TURN: 'Chưa đến lượt đội của bạn.',
@@ -27,7 +27,7 @@ export const ERROR_MESSAGE: Record<DraftErrorCode, string> = {
   POSITION_NOT_PLAYABLE: 'Cầu thủ không đăng ký thi đấu ở vị trí này.',
   POSITION_MISMATCH: 'Lượt này bắt buộc phải pick đúng vị trí đội đối thủ vừa chọn.',
   TURN_NOT_BLOCKED: 'Lượt hiện tại không bị chặn, không cần xử lý ngoại lệ.',
-  INVALID_SETUP: 'Thiết lập phiên Draft chưa hợp lệ.',
+  INVALID_SETUP: 'Thiết lập phiên chia đội chưa hợp lệ.',
 }
 
 export class DraftError extends Error {

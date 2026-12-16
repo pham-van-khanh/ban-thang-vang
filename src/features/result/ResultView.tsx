@@ -69,7 +69,7 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-5 sm:px-5">
       <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="hud-label flex items-center gap-1.5 text-gold"><Trophy className="size-4" /> Draft hoàn thành</div>
+          <div className="hud-label flex items-center gap-1.5 text-gold"><Trophy className="size-4" /> Chia đội hoàn thành</div>
           <h1 className="font-display text-3xl font-bold uppercase tracking-wide">{snapshot.matchName}</h1>
           <div className="text-xs text-muted">
             {snapshot.completedReason === 'ADMIN_ENDED' ? 'Admin kết thúc phiên' : 'Tất cả cầu thủ đã được pick'}
@@ -103,7 +103,7 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
       <div ref={captureRef} className="rounded-2xl bg-bg p-3 sm:p-4">
         <div className="mb-3 flex items-center justify-between">
           <div className="font-display text-lg font-bold uppercase tracking-wider">{snapshot.matchName}</div>
-          <div className="font-display text-xs font-bold tracking-[0.2em] text-muted">DRAFT·7 · {snapshot.formation.name}</div>
+          <div className="font-display text-xs font-bold tracking-[0.2em] text-muted">PICK ĐỘI · {snapshot.formation.name}</div>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {(['HOME', 'AWAY'] as Side[]).map((side, i) => {
@@ -149,11 +149,11 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
 
       <PickHistory snapshot={snapshot} maxHeight="max-h-[28rem]" />
 
-      <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Reset Draft?">
+      <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Reset lượt pick?">
         <p className="text-sm text-muted">Xóa toàn bộ kết quả pick và quay về Phòng chờ. Kết quả tung đồng xu giữ nguyên, thời hạn phiên không thay đổi.</p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirmReset(false)}>Hủy</Button>
-          <Button variant="danger" loading={pending === 'reset'} onClick={async () => { await run('reset', (svc, c, t) => svc.resetDraft(c, t), 'Đã reset Draft'); setConfirmReset(false) }}>Reset</Button>
+          <Button variant="danger" loading={pending === 'reset'} onClick={async () => { await run('reset', (svc, c, t) => svc.resetDraft(c, t), 'Đã reset lượt pick'); setConfirmReset(false) }}>Reset</Button>
         </div>
       </Modal>
     </div>

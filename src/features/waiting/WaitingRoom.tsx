@@ -54,8 +54,8 @@ export function WaitingRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; vie
                   <Coins className="size-5" /> Tung đồng xu
                 </Button>
               ) : (
-                <Button variant="primary" size="lg" loading={pending === 'start'} onClick={() => run('start', (svc, c, t) => svc.startDraft(c, t), 'Bắt đầu Draft!')}>
-                  <Play className="size-5" /> Bắt đầu Draft
+                <Button variant="primary" size="lg" loading={pending === 'start'} onClick={() => run('start', (svc, c, t) => svc.startDraft(c, t), 'Bắt đầu pick!')}>
+                  <Play className="size-5" /> Bắt đầu pick
                 </Button>
               )}
               {!snapshot.coinFlip && (
@@ -66,7 +66,7 @@ export function WaitingRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; vie
             </div>
           )}
           {!isAdmin && snapshot.status === 'WAITING' && (
-            <p className="text-center text-xs text-muted">{snapshot.coinFlip ? 'Chờ Admin bắt đầu Draft…' : 'Chờ Admin tung đồng xu…'}</p>
+            <p className="text-center text-xs text-muted">{snapshot.coinFlip ? 'Chờ Admin bắt đầu pick…' : 'Chờ Admin tung đồng xu…'}</p>
           )}
         </section>
         <CaptainCard snapshot={snapshot} side="AWAY" online={presence?.captains.AWAY} isMe={viewer.side === 'AWAY'} />

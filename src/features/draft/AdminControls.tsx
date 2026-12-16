@@ -53,27 +53,27 @@ export function AdminDraftControls() {
           <RotateCcw className="size-4" /> Reset
         </Button>
         <Button size="sm" variant="outline" onClick={() => setConfirm('end')}>
-          <Flag className="size-4" /> Kết thúc Draft
+          <Flag className="size-4" /> Kết thúc pick
         </Button>
       </div>
-      <Modal open={confirm === 'end'} onClose={() => setConfirm(null)} title="Kết thúc Draft?">
+      <Modal open={confirm === 'end'} onClose={() => setConfirm(null)} title="Kết thúc pick?">
         <p className="text-sm text-muted">Các cầu thủ chưa được pick sẽ được liệt kê là "Chưa được chọn" trong kết quả. Không thể tiếp tục pick sau khi kết thúc.</p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirm(null)}>Hủy</Button>
           <Button variant="primary" loading={pending === 'end'}
-            onClick={async () => { await run('end', (svc, c, t) => svc.endDraft(c, t), 'Đã kết thúc Draft'); setConfirm(null) }}>
+            onClick={async () => { await run('end', (svc, c, t) => svc.endDraft(c, t), 'Đã kết thúc pick'); setConfirm(null) }}>
             Kết thúc
           </Button>
         </div>
       </Modal>
-      <Modal open={confirm === 'reset'} onClose={() => setConfirm(null)} title="Reset Draft?">
+      <Modal open={confirm === 'reset'} onClose={() => setConfirm(null)} title="Reset lượt pick?">
         <p className="text-sm text-muted">
           Xóa toàn bộ lượt pick và quay về Phòng chờ. Kết quả tung đồng xu được <b className="text-fg">giữ nguyên</b>. Thời hạn phiên <b className="text-fg">không</b> được gia hạn.
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirm(null)}>Hủy</Button>
           <Button variant="danger" loading={pending === 'reset'}
-            onClick={async () => { await run('reset', (svc, c, t) => svc.resetDraft(c, t), 'Đã reset Draft'); setConfirm(null) }}>
+            onClick={async () => { await run('reset', (svc, c, t) => svc.resetDraft(c, t), 'Đã reset lượt pick'); setConfirm(null) }}>
             Reset
           </Button>
         </div>
