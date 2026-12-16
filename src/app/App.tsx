@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Toaster } from '@/components/ui/toaster'
+import { draftService } from '@/services'
 import { AdminNewSessionPage, AdminPage, AdminSessionPage } from '@/pages/AdminPages'
 import { ExpiredPage } from '@/pages/ExpiredPage'
 import { CurrentSessionPage, PublicSessionPage } from '@/pages/PublicPages'
@@ -23,6 +24,21 @@ export function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Toaster />
+      {draftService.kind === 'mock' && !isLocalHost() && <MockModeBanner />}
     </BrowserRouter>
+  )
+}
+
+const isLocalHost = () => ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+
+/**
+ * Bản deploy mà thiếu biến môi trường Supabase sẽ rơi về mock (dữ liệu chỉ trong trình duyệt này).
+ * Hiện cảnh báo rõ ràng để Admin không tưởng nhầm là đã chạy thật.
+ */
+function MockModeBanner() {
+  return (
+    <div role="alert" className="fixed inset-x-0 top-0 z-[60] bg-red-600 px-3 py-1.5 text-center text-xs font-semibold text-white">
+      Chế độ DEMO: chưa kết nối Supabase, dữ liệu chỉ lưu trên trình duyệt này. Admin: kiểm tra biến môi trường VITE_DATA_SOURCE=supabase trên Vercel rồi Redeploy.
+    </div>
   )
 }

@@ -89,6 +89,8 @@ function AdminLogin({ onLogin }: { onLogin: (key: string) => void }) {
         onLogin(key)
       } else if (await draftService.verifyAdmin(key.trim())) onLogin(key.trim())
       else toast.error('Mã Admin không đúng')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không kết nối được máy chủ')
     } finally {
       setBusy(false)
     }
