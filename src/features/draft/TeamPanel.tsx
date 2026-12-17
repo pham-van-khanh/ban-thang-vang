@@ -4,6 +4,7 @@ import type { DraftSnapshot, Side } from '@/domain/types'
 import { PositionBadge } from '@/components/ui/badge'
 import { Avatar } from '@/components/ui/avatar'
 import { alpha, cn } from '@/lib/utils'
+import { FiftyTag } from './FiftyTag'
 import { Pitch } from './Pitch'
 import { teamView } from './selectors'
 
@@ -82,6 +83,7 @@ export function TeamPanel({
               <motion.li key={m.playerId} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} className="flex items-center gap-2 rounded-lg bg-white/[0.03] px-2 py-1">
                 <Avatar name={m.player.fullName} size={22} />
                 <span className="min-w-0 flex-1 truncate text-xs">{m.player.fullName}</span>
+                {m.isRandom && <FiftyTag />}
                 <PositionBadge position={m.position} />
               </motion.li>
             ))}

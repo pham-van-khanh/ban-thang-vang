@@ -13,6 +13,8 @@ export type DraftErrorCode =
   | 'POSITION_MISMATCH'
   | 'TURN_NOT_BLOCKED'
   | 'INVALID_SETUP'
+  | 'INVALID_INPUT'
+  | 'RATE_LIMITED'
 
 export const ERROR_MESSAGE: Record<DraftErrorCode, string> = {
   NOT_FOUND: 'Không tìm thấy phiên chia đội.',
@@ -28,6 +30,8 @@ export const ERROR_MESSAGE: Record<DraftErrorCode, string> = {
   POSITION_MISMATCH: 'Lượt này bắt buộc phải pick đúng vị trí đội đối thủ vừa chọn.',
   TURN_NOT_BLOCKED: 'Lượt hiện tại không bị chặn, không cần xử lý ngoại lệ.',
   INVALID_SETUP: 'Thiết lập phiên chia đội chưa hợp lệ.',
+  INVALID_INPUT: 'Dữ liệu nhập chưa hợp lệ.',
+  RATE_LIMITED: 'Bạn gửi hơi nhanh, đợi vài giây rồi thử lại.',
 }
 
 export class DraftError extends Error {

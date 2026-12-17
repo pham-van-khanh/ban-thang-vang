@@ -25,3 +25,8 @@ export async function sha256Hex(input: string): Promise<string> {
 export function fairCoin(): 0 | 1 {
   return (crypto.getRandomValues(new Uint8Array(1))[0] & 1) as 0 | 1
 }
+
+/** Số ngẫu nhiên [0, 1) từ nguồn CSPRNG — dùng cho quay 50/50 ở mock. */
+export function secureRandom(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
+}

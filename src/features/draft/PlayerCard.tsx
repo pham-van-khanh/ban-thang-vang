@@ -9,6 +9,7 @@ export interface LockedInfo {
   team: TeamConfig
   position: Position
   isCaptain: boolean
+  isRandom?: boolean
 }
 
 export function PlayerCard({
@@ -73,7 +74,7 @@ export function PlayerCard({
       </div>
       {locked ? (
         <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide" style={{ color: locked.team.color }}>
-          {locked.isCaptain ? 'Đội trưởng' : 'Đã khóa'} · {locked.position}
+          {locked.isCaptain ? 'Đội trưởng' : locked.isRandom ? '50/50' : 'Đã khóa'} · {locked.position}
         </div>
       ) : (
         <div className="flex flex-wrap justify-center gap-1">

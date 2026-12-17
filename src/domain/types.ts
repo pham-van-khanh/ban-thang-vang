@@ -25,6 +25,8 @@ export interface Player {
   positions: Position[]
   /** ID thành viên trong danh sách đội (roster). Không có = khách mời chỉ tham gia phiên này. */
   rosterId?: string
+  /** Thuộc danh sách 50/50: không được pick, server quay random chia đều khi bắt đầu (BR-FF). */
+  fiftyFifty?: boolean
 }
 
 /**
@@ -62,6 +64,22 @@ export type PositionRule =
   | 'LEADER_CHOICE' // Đội pick trước trong cặp tự chọn vị trí
   | 'FOLLOW' // Đội pick sau bắt buộc theo vị trí của đội trước
   | 'FREE_BY_ADMIN' // Admin cho phép chọn tự do (xử lý ngoại lệ — xem BR-OPEN-01)
+  | 'FREE' // Phiên ở chế độ pick không theo vị trí (BR-PM)
+
+/**
+ * Chế độ pick (BR-PM, Admin chọn khi thiết lập):
+ *  - FOLLOW: đội pick sau trong cặp phải chọn đúng vị trí đội pick trước vừa chọn.
+ *  - FREE:   không ràng buộc vị trí; vẫn chọn vị trí để xếp sơ đồ / dự bị.
+ */
+export type PositionMode = 'FOLLOW' | 'FREE'
+
+/** Kết quả quay 50/50 của một người (BR-FF). Thứ tự mảng = thứ tự quay. */
+export interface LotteryAssignment {
+  playerId: string
+  side: Side
+  position: Position
+  squadRole: SquadRole
+}
 
 export type TurnAction = 'PICK' | 'SKIP'
 
@@ -94,9 +112,12 @@ export interface DraftSnapshot {
   createdAt: number
   expiresAt: number
   formation: Formation
+  positionMode: PositionMode
   teams: Record<Side, TeamConfig>
   players: Player[]
   coinFlip: CoinFlip | null
+  /** Kết quả quay 50/50 — có từ lúc bắt đầu pick, rỗng trước đó. */
+  lottery: LotteryAssignment[]
   turns: TurnRecord[]
   /** Admin đã cho phép lượt `turnNo` được chọn tự do vị trí. */
   freePositionTurnNo: number | null
@@ -117,5 +138,18 @@ export interface TeamMember {
   position: Position
   squadRole: SquadRole
   isCaptain: boolean
+  /** Vào đội nhờ quay 50/50 (không qua lượt pick). */
+  isRandom: boolean
   turnNo: number | null
+}
+
+/** Bình luận trong phiên (BR-CM). Ai cũng gửi được, chỉ cần nhập tên. */
+export interface SessionComment {
+  id: string
+  authorName: string
+  body: string
+  /** Vai trò do SERVER xác định từ token lúc gửi — không giả mạo được nhãn Admin/Đội trưởng. */
+  role: Role
+  side: Side | null
+  createdAt: number
 }

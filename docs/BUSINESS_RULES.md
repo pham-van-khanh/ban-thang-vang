@@ -1,6 +1,6 @@
 # Business Rules — Football Draft Sân 7
 
-> Phiên bản: 0.2 · Cập nhật: 2026-12-16 (v0.2: thêm Danh sách đội, mã Admin chung, `/` chỉ xem — theo yêu cầu của Admin)
+> Phiên bản: 0.3 · Cập nhật: 2026-12-17 (v0.3: chế độ pick không theo vị trí, danh sách 50/50, bình luận — mục 8b, 8c, 11b; v0.2: Danh sách đội, mã Admin chung, `/` chỉ xem)
 >
 > Mỗi quy tắc có mã định danh (`BR-xx-nn`) để truy vết sang code, test và tài liệu khác.
 > Cột **Nguồn** cho biết quy tắc đến từ đâu:
@@ -30,7 +30,7 @@
 |---|---|---|
 | BR-RL-01 | Có 3 vai trò: Admin, Captain (mỗi đội 1), Spectator. | Spec |
 | BR-RL-02 | Quyền xác định theo đường dẫn: **`/`** luôn là chế độ **chỉ xem** phiên mới nhất còn hạn (kể cả với Admin); **`/s/{code}`** để xem, kèm `#k={token đội trưởng}` thì được pick; **`/admin`** yêu cầu **mã Admin**. Token sai thì là người xem. | Spec (v0.2) |
-| BR-RL-03 | Spectator chỉ đọc: xem đội hình, dự bị, lịch sử pick, đồng hồ. Không có thao tác nào. | Spec |
+| BR-RL-03 | Spectator chỉ đọc dữ liệu phiên: xem đội hình, dự bị, lịch sử pick, đồng hồ. **Ngoại lệ duy nhất (v0.3): được gửi bình luận** (BR-CM). Không thao tác nào khác. | Spec, sửa đổi 17/12/2026 |
 | BR-RL-04 | Captain chỉ có một thao tác là pick, và chỉ khi đến lượt đội mình. Không sửa hay hủy được pick đã xác nhận. | Spec |
 | BR-RL-05 | Admin quản lý danh sách đội; tạo phiên, sửa thiết lập, tung đồng xu, bắt đầu, reset, kết thúc phiên, xử lý ngoại lệ và chia sẻ link. Admin **không pick thay** đội trưởng (xem BR-OPEN-08). | Spec / Giả định |
 | BR-RL-06 | Token đội trưởng có thể được Admin **tạo lại** (link cũ mất hiệu lực ngay), dùng khi link bị lộ hoặc thất lạc. | Đề xuất |
@@ -112,6 +112,23 @@
 | BR-PK-08 | Sau khi pick: khóa cầu thủ → xếp vào chính thức hoặc dự bị → ghi lịch sử → chuyển lượt → tăng `version` → phát tín hiệu realtime. Tất cả nằm trong **một transaction**. | Spec |
 | BR-PK-09 | Khi A chọn cầu thủ **cuối cùng** đá được vị trí P (B sẽ không còn ai để đối ứng), giao diện **cảnh báo** A trước khi xác nhận. Cảnh báo không chặn thao tác. | Đề xuất |
 
+## 8b. Chế độ pick (BR-PM) — xác nhận 17/12/2026
+
+| Mã | Quy tắc | Nguồn |
+|---|---|---|
+| BR-PM-01 | Khi thiết lập phiên, Admin chọn **Pick theo vị trí** (mặc định, đúng BR-PK-02/03) hoặc **Pick tự do**. Chỉ đổi được khi phiên còn ở bước thiết lập. | Spec (v0.3) |
+| BR-PM-02 | Ở chế độ **tự do**: bỏ quy tắc đối ứng vị trí (BR-PK-03). Thứ tự lượt A → B → A… giữ nguyên. Đội trưởng vẫn chọn vị trí cho người được pick (người đó phải đăng ký vị trí đó, BR-PK-04) để xếp sơ đồ; vị trí đủ slot thì vào dự bị (BR-SQ-03). Vì không có vị trí bắt buộc nên **không bao giờ có lượt bị chặn** (BR-EX-01 không áp dụng). Lượt pick ghi quy tắc `FREE`. | Spec (v0.3) |
+
+## 8c. Danh sách 50/50 (BR-FF) — xác nhận 17/12/2026
+
+| Mã | Quy tắc | Nguồn |
+|---|---|---|
+| BR-FF-01 | Khi thiết lập, Admin đánh dấu người tham gia nào thuộc **50/50**. Người 50/50 **không có trong danh sách pick** và không pick được. **Đội trưởng không thể là 50/50.** | Spec (v0.3) |
+| BR-FF-02 | Quay **ngay khi Admin bấm bắt đầu pick**, trước lượt 1, bằng random phía server: xáo trộn danh sách rồi chia xen kẽ cho hai đội, đội nhận người đầu tiên cũng random ⇒ **chia đều**, chênh tối đa 1 người; số lẻ thì người dư về đội nào là ngẫu nhiên. | Spec (v0.3) |
+| BR-FF-03 | Vị trí của người 50/50 (xếp theo thứ tự quay): vị trí đầu tiên theo thứ tự GK → DF → MF → FW mà người đó đăng ký và đội còn slot chính thức; không còn slot phù hợp → dự bị ở vị trí đầu tiên họ đăng ký. Người 50/50 chiếm slot **trước** các lượt pick. | Đề xuất |
+| BR-FF-04 | Kết quả quay hiển thị công khai (đội hình, lịch sử, nhãn "50/50") và **không đổi** trong suốt lượt pick. | Spec (v0.3) |
+| BR-FF-05 | **Reset** xóa cả kết quả quay; bắt đầu lại sẽ quay lại (giữ kết quả tung đồng xu, BR-LC-05). | Đề xuất |
+
 ## 9. Ngoại lệ (BR-EX)
 
 | Mã | Tình huống | Xử lý trong prototype | Nguồn |
@@ -153,6 +170,16 @@
 | BR-TECH-03 | Khôi phục khi mất kết nối: tải lại snapshot khi tab hiện lại, khi có mạng trở lại, và polling dự phòng mỗi 15 giây. |
 
 ---
+
+## 11b. Bình luận (BR-CM) — xác nhận 17/12/2026
+
+| Mã | Quy tắc | Nguồn |
+|---|---|---|
+| BR-CM-01 | Trong phiên (phòng chờ, lúc pick, màn kết quả), **ai mở link cũng bình luận được**, kể cả người xem; hiển thị realtime cho mọi người. | Spec (v0.3) |
+| BR-CM-02 | Chỉ cần **nhập tên** (1–30 ký tự), không đăng nhập. Nội dung 1–300 ký tự. Trình duyệt nhớ tên cho lần sau. | Spec (v0.3) |
+| BR-CM-03 | Nhãn **Admin** / **Đội trưởng {đội}** do server gắn dựa trên mã/token lúc gửi — người xem không giả được nhãn này. Tên tự nhập thì không được xác minh. | Đề xuất |
+| BR-CM-04 | Chống spam: cùng một người (IP + tên) gửi cách nhau ≥ 2 giây và ≤ 15 bình luận/phút; mỗi IP ≤ 40 bình luận/phút; mỗi phiên tối đa 1.000 bình luận. Vượt giới hạn → lỗi `RATE_LIMITED`. | Đề xuất |
+| BR-CM-05 | Chỉ **Admin xóa** được bình luận. Bình luận bị xóa cùng phiên khi phiên hết hạn và được dọn dẹp (BR-LC-03). | Đề xuất |
 
 ## 12. Vấn đề mở cần xác nhận
 

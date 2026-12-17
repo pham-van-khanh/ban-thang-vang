@@ -31,7 +31,7 @@ export function PlayerPool({
 
   const locked = useMemo(() => {
     const map = new Map<string, LockedInfo>()
-    for (const m of buildRoster(snapshot)) map.set(m.playerId, { team: snapshot.teams[m.side], position: m.position, isCaptain: m.isCaptain })
+    for (const m of buildRoster(snapshot)) map.set(m.playerId, { team: snapshot.teams[m.side], position: m.position, isCaptain: m.isCaptain, isRandom: m.isRandom })
     return map
   }, [snapshot])
 

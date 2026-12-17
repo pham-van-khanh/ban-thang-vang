@@ -10,9 +10,10 @@
  */
 import type { SupabaseClient, RealtimeChannel } from '@supabase/supabase-js'
 import type { BlockedResolution } from '@/domain/draftEngine'
+import { normalizeComment } from '@/domain/comments'
 import { DraftError, type DraftErrorCode, ERROR_MESSAGE } from '@/domain/errors'
 import type { SetupInput } from '@/domain/setup'
-import type { RosterMember, Side, Viewer } from '@/domain/types'
+import type { RosterMember, SessionComment, Side, Viewer } from '@/domain/types'
 import { uuid } from '@/lib/crypto'
 import type { CreateSessionResult, DraftService, PickRequest, PresenceState, SessionSummary, SessionView } from '../draftService'
 
@@ -75,6 +76,9 @@ export class SupabaseDraftService implements DraftService {
 
   async getSession(code: string, token?: string) {
     const view = await this.rpc<SessionView>('get_session', { p_code: code, p_token: token ?? null })
+    // Server chưa chạy migration v0.3 → thiếu trường mới; điền mặc định để UI không vỡ.
+    view.snapshot.positionMode ??= 'FOLLOW'
+    view.snapshot.lottery ??= []
     this.ids.set(view.snapshot.code, view.snapshot.id)
     return view
   }
@@ -129,6 +133,29 @@ export class SupabaseDraftService implements DraftService {
       p_position: req.position,
       p_expected_turn_no: req.expectedTurnNo,
     })
+  }
+
+  // ------------------------------------------------------------ Bình luận
+  listComments(code: string) {
+    return this.rpc<SessionComment[]>('list_comments', { p_code: code })
+  }
+
+  async postComment(code: string, token: string | undefined, authorName: string, body: string) {
+    const input = normalizeComment(authorName, body) // báo lỗi ngay ở client; server kiểm tra lại
+    await this.rpc('post_comment', { p_code: code, p_token: token ?? null, p_author_name: input.authorName, p_body: input.body })
+  }
+
+  async deleteComment(code: string, token: string, commentId: string) {
+    await this.rpc('delete_comment', { p_code: code, p_token: token, p_comment_id: commentId })
+  }
+
+  subscribeComments(code: string, onChange: () => void) {
+    return this.openChannel(code, (id) =>
+      this.db
+        .channel(`comments:${id}`)
+        .on('broadcast', { event: 'changed' }, () => onChange())
+        .subscribe(),
+    )
   }
 
   // ------------------------------------------------------------ Realtime

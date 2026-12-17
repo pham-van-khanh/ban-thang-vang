@@ -16,6 +16,8 @@ import { toast } from '@/store/toastStore'
 import { PickHistory } from '@/features/draft/PickHistory'
 import { Pitch } from '@/features/draft/Pitch'
 import { teamView } from '@/features/draft/selectors'
+import { CommentsPanel } from '../comments/CommentsPanel'
+import { FiftyTag } from '../draft/FiftyTag'
 
 /** Screen 05 — Draft Result. */
 export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; viewer: Viewer }) {
@@ -58,8 +60,8 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
       const t = snapshot.teams[side]
       const v = teamView(snapshot, side)
       lines.push('', `▶ ${t.name.toUpperCase()}`)
-      for (const m of v.starters) lines.push(`• ${m.position} ${m.player.fullName}${m.isCaptain ? ' (C)' : ''}`)
-      if (v.subs.length) lines.push(`Dự bị: ${v.subs.map((m) => `${m.player.fullName} (${m.position})`).join(', ')}`)
+      for (const m of v.starters) lines.push(`• ${m.position} ${m.player.fullName}${m.isCaptain ? ' (C)' : ''}${m.isRandom ? ' (50/50)' : ''}`)
+      if (v.subs.length) lines.push(`Dự bị: ${v.subs.map((m) => `${m.player.fullName} (${m.position}${m.isRandom ? ', 50/50' : ''})`).join(', ')}`)
     }
     if (unpicked.length) lines.push('', `Chưa được chọn: ${unpicked.map((p) => p.fullName).join(', ')}`)
     ;(await copyText(lines.join('\n'))) ? toast.success('Đã sao chép danh sách', 'Dán vào Zalo/Messenger để chia sẻ.') : toast.error('Không sao chép được')
@@ -124,6 +126,7 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
                     {v.subs.map((m) => (
                       <span key={m.playerId} className="inline-flex items-center gap-1 rounded-md bg-white/5 px-1.5 py-0.5 text-xs">
                         <PositionBadge position={m.position} /> {m.player.fullName}
+                        {m.isRandom && <FiftyTag />}
                       </span>
                     ))}
                   </div>
@@ -147,7 +150,10 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
         </section>
       )}
 
-      <PickHistory snapshot={snapshot} maxHeight="max-h-[28rem]" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <PickHistory snapshot={snapshot} maxHeight="max-h-[28rem]" />
+        <CommentsPanel snapshot={snapshot} viewer={viewer} maxHeight="max-h-[24rem]" />
+      </div>
 
       <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Reset lượt pick?">
         <p className="text-sm text-muted">Xóa toàn bộ kết quả pick và quay về Phòng chờ. Kết quả tung đồng xu giữ nguyên, thời hạn phiên không thay đổi.</p>

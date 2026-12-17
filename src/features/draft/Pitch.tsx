@@ -66,6 +66,11 @@ function Slot({ position, member, team, highlight, size }: { position: Position;
                 C
               </span>
             )}
+            {member.isRandom && (
+              <span className="absolute -right-1.5 -top-1 rounded-full bg-violet-500 px-0.5 text-[8px] font-black leading-[14px] text-white ring-2 ring-black/40" title="Quay 50/50">
+                50
+              </span>
+            )}
           </motion.div>
         ) : (
           <motion.div

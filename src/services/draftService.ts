@@ -13,7 +13,7 @@
  */
 import type { BlockedResolution } from '@/domain/draftEngine'
 import type { SetupInput } from '@/domain/setup'
-import type { DraftSnapshot, Position, RosterMember, SessionStatus, Side, Viewer } from '@/domain/types'
+import type { DraftSnapshot, Position, RosterMember, SessionComment, SessionStatus, Side, Viewer } from '@/domain/types'
 
 export interface SessionView {
   snapshot: DraftSnapshot
@@ -77,6 +77,14 @@ export interface DraftService {
 
   // Captain (token = token đội trưởng)
   makePick(code: string, token: string, req: PickRequest): Promise<void>
+
+  // Bình luận (BR-CM) — ai cũng gửi được; token (nếu có) chỉ dùng để server gắn nhãn Admin/Đội trưởng
+  listComments(code: string): Promise<SessionComment[]>
+  postComment(code: string, token: string | undefined, authorName: string, body: string): Promise<void>
+  /** Chỉ Admin. */
+  deleteComment(code: string, token: string, commentId: string): Promise<void>
+  /** Gọi `onChange` khi có bình luận mới / bị xóa (client refetch danh sách). */
+  subscribeComments(code: string, onChange: () => void): () => void
 
   // Realtime
   /** Gọi `onChange` mỗi khi phiên thay đổi (client sẽ refetch snapshot). */

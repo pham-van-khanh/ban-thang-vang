@@ -47,6 +47,18 @@ npx supabase link --project-ref <mã project trong URL, ví dụ xxxxxxxx>
 npx supabase db push
 ```
 
+### Cập nhật database khi có phiên bản mới
+
+Mỗi file mới trong `supabase/migrations/` phải chạy **một lần**, đúng thứ tự tên file, **trước khi** push code lên Vercel.
+
+| File | Nội dung | Đã chạy trên production? |
+|---|---|---|
+| `20261216000001_init.sql` | Bảng, bảo mật, RPC | ✅ 16/12 |
+| `20261216000002_cron_and_roster.sql` | Cron dọn dẹp, 23 thành viên | ✅ 16/12 |
+| `20261217000001_free_mode_fifty_comments.sql` | Pick tự do, 50/50, bình luận (v0.3) | ⬜ |
+
+Cách chạy: SQL Editor → New query → dán toàn bộ file → **Run** → phải báo *Success*. File v0.3 an toàn với dữ liệu đang có: phiên cũ tự nhận chế độ "theo vị trí" và vẫn pick tiếp được.
+
 ## 3. Đặt mã Admin
 
 ```bash

@@ -11,11 +11,11 @@
 import { execFileSync } from 'node:child_process'
 import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
-import { applyPick, availablePlayers, eligiblePlayers, getTurnState, resolveBlockedTurn } from '@/domain/draftEngine'
+import { applyPick, availablePlayers, eligiblePlayers, getTurnState, placeLottery, resolveBlockedTurn } from '@/domain/draftEngine'
 import { isDraftError } from '@/domain/errors'
 import { DEFAULT_FORMATION } from '@/domain/formations'
 import type { SetupInput } from '@/domain/setup'
-import type { DraftSnapshot, Player, Position, Side } from '@/domain/types'
+import type { DraftSnapshot, Player, Position, PositionMode, Side } from '@/domain/types'
 import { SupabaseDraftService } from './supabaseDraftService'
 
 const URL = process.env.SUPABASE_TEST_URL
@@ -39,11 +39,12 @@ async function errorCode(p: Promise<unknown>): Promise<string> {
 
 const P = (fullName: string, ...positions: Position[]): Player => ({ id: crypto.randomUUID(), fullName, positions })
 
-function setup(players: Player[], homeCap: Player, homePos: Position, awayCap: Player, awayPos: Position): SetupInput {
+function setup(players: Player[], homeCap: Player, homePos: Position, awayCap: Player, awayPos: Position, positionMode: PositionMode = 'FOLLOW'): SetupInput {
   return {
     matchName: `IT ${new Date().toISOString()}`,
     players,
     formation: DEFAULT_FORMATION,
+    positionMode,
     teams: {
       HOME: { side: 'HOME', name: 'Xanh', color: '#2563eb', captainId: homeCap.id, captainPosition: homePos },
       AWAY: { side: 'AWAY', name: 'Đỏ', color: '#dc2626', captainId: awayCap.id, captainPosition: awayPos },
@@ -65,7 +66,7 @@ const turnsOf = (s: DraftSnapshot) => s.turns.map(({ createdAt: _c, ...t }) => t
 
 describe.skipIf(!enabled)('Supabase RPC (integration)', () => {
   it('anon không đọc/ghi trực tiếp được bảng nào', async () => {
-    for (const table of ['draft_sessions', 'players', 'session_access', 'club_settings', 'roster_members', 'draft_picks']) {
+    for (const table of ['draft_sessions', 'players', 'session_access', 'club_settings', 'roster_members', 'draft_picks', 'session_comments']) {
       const { error } = await client!.from(table).select('*').limit(1)
       expect(error?.code, table).toBe('42501')
     }
@@ -165,15 +166,33 @@ describe.skipIf(!enabled)('Supabase RPC (integration)', () => {
     expect(snap.freePositionTurnNo).toBeNull()
   })
 
-  it('đối chiếu với domain engine qua cả trận ngẫu nhiên (khớp 100%)', async () => {
+  it.each([
+    ['FOLLOW', false],
+    ['FREE', false],
+    ['FOLLOW', true],
+    ['FREE', true],
+  ] as [PositionMode, boolean][])('đối chiếu với domain engine qua cả trận ngẫu nhiên — chế độ %s, có 50/50: %s', async (mode, withFifty) => {
     const positions: Position[][] = [['GK'], ['GK', 'DF'], ['DF'], ['DF'], ['DF', 'MF'], ['MF'], ['MF'], ['MF', 'FW'], ['FW'], ['FW'], ['DF'], ['MF'], ['GK'], ['FW', 'DF'], ['MF'], ['DF'], ['FW'], ['MF', 'DF'], ['GK', 'FW'], ['DF'], ['MF']]
-    const players = positions.map((pos, i) => P(`P${i}`, ...pos))
-    const s = await startedSession(setup(players, players[5], 'MF', players[2], 'DF'))
+    const players = positions.map((pos, i) => ({ ...P(`P${i}`, ...pos), fiftyFifty: withFifty && i !== 5 && i !== 2 && Math.random() < 0.35 }))
+    const s = await startedSession(setup(players, players[5], 'MF', players[2], 'DF', mode))
+    expect(s.snapshot.positionMode).toBe(mode)
+
+    // 50/50: đúng người, chia xen kẽ (chênh ≤ 1), vị trí khớp thuật toán của engine theo thứ tự server đã quay
+    const fifty = players.filter((p) => p.fiftyFifty).map((p) => p.id).sort()
+    const lottery = s.snapshot.lottery
+    expect(lottery.map((l) => l.playerId).sort()).toEqual(fifty)
+    lottery.forEach((l, i) => i > 0 && expect(l.side).not.toBe(lottery[i - 1].side))
+    expect(lottery).toEqual(placeLottery(s.snapshot, lottery.map(({ playerId, side }) => ({ playerId, side }))))
+    if (lottery.length) {
+      const r = lottery[0]
+      expect(await errorCode(svc.makePick(s.code, s.captainTokens[getTurnState(s.snapshot)!.side], { playerId: r.playerId, position: r.position, expectedTurnNo: 1 }))).toBe('PLAYER_ALREADY_PICKED')
+    }
+
     let expected: DraftSnapshot = s.snapshot
     let guard = 0
-
     while (expected.status === 'DRAFTING' && guard++ < 40) {
       const turn = getTurnState(expected)!
+      if (mode === 'FREE') expect(turn.requiredPosition).toBeNull()
       if (turn.blocked) {
         const resolution = Math.random() < 0.5 ? 'FREE_POSITION' : 'SKIP_TURN'
         await svc.resolveBlocked(s.code, ADMIN, resolution, turn.turnNo)
@@ -193,13 +212,55 @@ describe.skipIf(!enabled)('Supabase RPC (integration)', () => {
     }
     const final = (await svc.getSession(s.code)).snapshot
     expect(final.status).toBe('COMPLETED')
-    expect(final.turns.some((t) => t.squadRole === 'SUB')).toBe(true) // 21 người → chắc chắn có dự bị
     expect(final.completedReason).toBe('ALL_PICKED')
+    if (mode === 'FREE') expect(final.turns.every((t) => t.positionRule === 'FREE')).toBe(true)
 
-    // reset giữ kết quả đồng xu và hạn phiên
+    // reset: xóa lượt pick + kết quả 50/50, giữ đồng xu và hạn phiên; bắt đầu lại thì quay lại
     await svc.resetDraft(s.code, ADMIN)
     const reset = (await svc.getSession(s.code)).snapshot
-    expect(reset).toMatchObject({ status: 'WAITING', turns: [], coinFlip: final.coinFlip, expiresAt: final.expiresAt })
+    expect(reset).toMatchObject({ status: 'WAITING', turns: [], lottery: [], coinFlip: final.coinFlip, expiresAt: final.expiresAt })
+    await svc.startDraft(s.code, ADMIN)
+    expect((await svc.getSession(s.code)).snapshot.lottery).toHaveLength(fifty.length)
+  })
+
+  it('bình luận: ai cũng gửi được, nhãn vai trò do server gắn, chống spam, Admin xóa', async () => {
+    const [h, w, x] = [P('H', 'MF'), P('W', 'MF'), P('X', 'MF')]
+    const { code, captainTokens } = await svc.createSession(ADMIN, setup([h, w, x], h, 'MF', w, 'MF'))
+    await svc.getSession(code)
+    let signals = 0
+    const unsub = svc.subscribeComments(code, () => signals++)
+    await new Promise((r) => setTimeout(r, 1500))
+
+    await svc.postComment(code, undefined, '  Khán   giả ', 'Đội Xanh   thắng chắc!\n\n\n\nhaha  ')
+    await svc.postComment(code, captainTokens.AWAY, 'Hoàng Việt', 'Chờ xem')
+    await svc.postComment(code, ADMIN, 'Khánh', 'Bắt đầu nhé')
+    await svc.postComment(code, 'token-gia', 'Giả Admin', 'tôi là admin')
+    let list = await svc.listComments(code)
+    expect(list.map((c) => [c.authorName, c.role, c.side])).toEqual([
+      ['Khán giả', 'SPECTATOR', null],
+      ['Hoàng Việt', 'CAPTAIN', 'AWAY'],
+      ['Khánh', 'ADMIN', null],
+      ['Giả Admin', 'SPECTATOR', null],
+    ])
+    expect(list[0].body).toBe('Đội Xanh   thắng chắc!\n\nhaha')
+
+    // server tự kiểm tra lại (gọi RPC trực tiếp, bỏ qua kiểm tra ở client)
+    const raw = async (name: string, body: string) => (await client!.rpc('post_comment', { p_code: code, p_token: null, p_author_name: name, p_body: body })).error?.message
+    expect(await raw('   ', 'abc')).toBe('INVALID_INPUT')
+    expect(await raw('Tên', '  ')).toBe('INVALID_INPUT')
+    expect(await raw('x'.repeat(31), 'abc')).toBe('INVALID_INPUT')
+    expect(await raw('Tên', 'x'.repeat(301))).toBe('INVALID_INPUT')
+    expect(await errorCode(svc.postComment(code, undefined, 'Khán giả', 'gửi liên tục'))).toBe('RATE_LIMITED')
+    expect(await errorCode(svc.postComment('KHONGTONTAI', undefined, 'A', 'b'))).toBe('NOT_FOUND')
+
+    expect(await errorCode(svc.deleteComment(code, captainTokens.HOME, list[0].id))).toBe('FORBIDDEN')
+    await svc.deleteComment(code, ADMIN, list[0].id)
+    list = await svc.listComments(code)
+    expect(list).toHaveLength(3)
+
+    for (let i = 0; i < 30 && signals < 5; i++) await new Promise((r) => setTimeout(r, 100))
+    unsub()
+    expect(signals).toBeGreaterThanOrEqual(5) // 4 lần gửi + 1 lần xóa
   })
 
   it('realtime: client nhận tín hiệu khi phiên thay đổi', async () => {

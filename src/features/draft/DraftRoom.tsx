@@ -1,8 +1,10 @@
+import { MessageCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { allowedPositions } from '@/domain/draftEngine'
 import type { DraftSnapshot, Position, Side, Viewer } from '@/domain/types'
 import { cn } from '@/lib/utils'
 import { useSessionStore } from '@/store/sessionStore'
+import { CommentsPanel, useComments } from '../comments/CommentsPanel'
 import { AdminDraftControls, BlockedNotice } from './AdminControls'
 import { PickConfirmBar } from './PickConfirmBar'
 import { PickHistory } from './PickHistory'
@@ -12,7 +14,7 @@ import { TeamPanel } from './TeamPanel'
 import { TurnBanner } from './TurnBanner'
 import { turnContext } from './selectors'
 
-type MobileTab = 'pool' | Side | 'history'
+type MobileTab = 'pool' | Side | 'history' | 'chat'
 
 /**
  * Screen 04 — Draft Room.
@@ -28,6 +30,12 @@ export function DraftRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; viewe
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null)
   const [position, setPosition] = useState<Position | null>(null)
   const [tab, setTab] = useState<MobileTab>('pool')
+  const comments = useComments(snapshot.code)
+  const [seenComments, setSeenComments] = useState(0)
+  useEffect(() => {
+    if (tab === 'chat') setSeenComments(comments.comments.length)
+  }, [tab, comments.comments.length])
+  const unread = tab !== 'chat' && comments.comments.length > seenComments
 
   // Đổi lượt → xóa lựa chọn; nếu là lượt đối ứng thì khóa bộ lọc vào vị trí bắt buộc.
   const turnNo = turn?.turnNo ?? 0
@@ -109,6 +117,7 @@ export function DraftRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; viewe
         </section>
       )}
       <PickHistory snapshot={snapshot} className="hidden lg:block" />
+      <CommentsPanel snapshot={snapshot} viewer={viewer} state={comments} className="hidden lg:flex" />
     </div>
   )
 
@@ -118,13 +127,14 @@ export function DraftRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; viewe
 
       {/* Mobile tabs */}
       <div className="sticky top-14 z-30 -mx-3 mb-3 border-b border-line bg-bg/90 px-3 py-2 backdrop-blur lg:hidden">
-        <div className="grid grid-cols-4 gap-1 rounded-xl bg-bg-elev p-1">
+        <div className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-1 rounded-xl bg-bg-elev p-1">
           {(
             [
               ['HOME', snapshot.teams.HOME.name],
               ['pool', 'Chọn'],
               ['AWAY', snapshot.teams.AWAY.name],
               ['history', 'Lịch sử'],
+              ['chat', ''],
             ] as [MobileTab, string][]
           ).map(([key, label]) => {
             const isTeam = key === 'HOME' || key === 'AWAY'
@@ -137,7 +147,8 @@ export function DraftRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; viewe
                 className={cn('relative truncate rounded-lg px-1 py-1.5 font-display text-xs font-bold uppercase tracking-wide', tab === key ? 'bg-white/10 text-fg' : 'text-muted')}
                 style={tab === key && color ? { color } : undefined}
               >
-                {label}
+                {key === 'chat' ? <MessageCircle className="mx-1 size-4" aria-label="Bình luận" /> : label}
+                {key === 'chat' && unread && <span className="absolute right-0.5 top-0.5 size-2 rounded-full bg-gold" />}
                 {activeTurn && <span className="absolute right-1 top-1 size-1.5 animate-pulse rounded-full" style={{ background: color }} />}
               </button>
             )
@@ -151,6 +162,9 @@ export function DraftRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; viewe
         <div className={cn(tab === 'AWAY' ? 'block' : 'hidden', 'lg:block')}>{teamPanel('AWAY')}</div>
         <div className={cn(tab === 'history' ? 'block' : 'hidden', 'lg:hidden')}>
           <PickHistory snapshot={snapshot} maxHeight="max-h-none" />
+        </div>
+        <div className={cn(tab === 'chat' ? 'block' : 'hidden', 'lg:hidden')}>
+          <CommentsPanel snapshot={snapshot} viewer={viewer} state={comments} maxHeight="max-h-[60vh]" />
         </div>
       </div>
     </div>

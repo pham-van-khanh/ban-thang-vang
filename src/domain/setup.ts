@@ -1,11 +1,13 @@
 import { formationTotal, PLAYERS_ON_FIELD } from './formations'
-import type { Formation, Player, Position, Side, TeamConfig } from './types'
+import type { Formation, Player, Position, PositionMode, Side, TeamConfig } from './types'
 import { POSITIONS } from './types'
 
 export interface SetupInput {
   matchName: string
   players: Player[]
   formation: Formation
+  /** BR-PM: pick theo vị trí (FOLLOW, mặc định) hoặc không theo vị trí (FREE). */
+  positionMode: PositionMode
   teams: Record<Side, TeamConfig>
 }
 
@@ -67,13 +69,14 @@ export function validateSetup(input: SetupInput): SetupIssue[] {
     }
     const cap = input.players.find((p) => p.id === t.captainId)
     if (!cap) err('captains', `Đội trưởng của ${label} không còn trong danh sách cầu thủ.`)
+    else if (cap.fiftyFifty) err('captains', `Đội trưởng ${cap.fullName} không thể nằm trong danh sách 50/50.`)
     else if (!cap.positions.includes(t.captainPosition))
       err('captains', `Đội trưởng ${cap.fullName} không đăng ký vị trí ${t.captainPosition}.`)
     if (input.formation.slots[t.captainPosition] < 1)
       err('captains', `Sơ đồ ${input.formation.name} không có slot ${t.captainPosition} cho đội trưởng ${label}.`)
   }
   if (home.captainId && home.captainId === away.captainId) err('captains', 'Hai đội không thể chung một đội trưởng.')
-  if (home.captainId && away.captainId && home.captainPosition !== away.captainPosition)
+  if (input.positionMode !== 'FREE' && home.captainId && away.captainId && home.captainPosition !== away.captainPosition)
     warn(
       'captains',
       `Hai đội trưởng đá khác vị trí (${home.captainPosition} / ${away.captainPosition}). Do quy tắc đối ứng vị trí, một đội có thể phải đưa cầu thủ vào dự bị sớm hơn (xem BR-OPEN-03).`,
@@ -90,17 +93,21 @@ export function validateSetup(input: SetupInput): SetupIssue[] {
   else if (home.name.trim().toLowerCase() === away.name.trim().toLowerCase()) err('teams', 'Tên hai đội phải khác nhau.')
   if (home.color.toLowerCase() === away.color.toLowerCase()) err('teams', 'Màu hai đội phải khác nhau.')
 
-  // Pool size
-  const pickable = input.players.filter((p) => p.id !== home.captainId && p.id !== away.captainId)
+  // Pool size — người 50/50 không pick nhưng vẫn vào đội (BR-FF)
+  const nonCaptains = input.players.filter((p) => p.id !== home.captainId && p.id !== away.captainId)
+  const pickable = nonCaptains.filter((p) => !p.fiftyFifty)
+  const random = nonCaptains.filter((p) => p.fiftyFifty)
   if (home.captainId && away.captainId) {
-    if (pickable.length === 0) err('players', 'Cần ít nhất 1 cầu thủ ngoài hai đội trưởng để pick.')
-    else if (pickable.length < (PLAYERS_ON_FIELD - 1) * 2)
-      warn('players', `Chỉ có ${pickable.length} cầu thủ để pick — chưa đủ ${(PLAYERS_ON_FIELD - 1) * 2} người để hai đội có đủ 7 cầu thủ chính thức.`)
+    if (nonCaptains.length === 0) err('players', 'Cần ít nhất 1 cầu thủ ngoài hai đội trưởng.')
+    else if (nonCaptains.length < (PLAYERS_ON_FIELD - 1) * 2)
+      warn('players', `Chỉ có ${nonCaptains.length} cầu thủ ngoài đội trưởng — chưa đủ ${(PLAYERS_ON_FIELD - 1) * 2} người để hai đội có đủ 7 cầu thủ chính thức.`)
     if (pickable.length % 2 === 1)
       warn('players', `Số cầu thủ để pick là số lẻ (${pickable.length}) — đội pick trước sẽ có nhiều hơn 1 người (BR-EX-02).`)
+    if (random.length % 2 === 1)
+      warn('players', `Danh sách 50/50 có số lẻ (${random.length}) — người dư sẽ được quay random về một đội.`)
     for (const pos of POSITIONS) {
       const need = input.formation.slots[pos] * 2 - [home, away].filter((t) => t.captainPosition === pos).length
-      const have = pickable.filter((p) => p.positions.includes(pos)).length
+      const have = nonCaptains.filter((p) => p.positions.includes(pos)).length
       if (need > 0 && have < need)
         warn('players', `Vị trí ${pos}: cần ${need} cầu thủ để lấp đủ slot của hai đội nhưng chỉ có ${have} người đăng ký.`)
     }

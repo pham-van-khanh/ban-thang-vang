@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { Coins, Crown, Pencil, Play, Settings2, Users } from 'lucide-react'
+import { Coins, Crown, Dices, Lock, Pencil, Play, Settings2, Shuffle, Users } from 'lucide-react'
 import { POSITION_LABEL } from '@/domain/formations'
 import type { DraftSnapshot, Side, Viewer } from '@/domain/types'
 import { POSITIONS } from '@/domain/types'
@@ -10,6 +10,7 @@ import { Countdown } from '@/components/layout/Countdown'
 import { useServerNow } from '@/hooks/useNow'
 import { alpha, cn } from '@/lib/utils'
 import { useSessionStore } from '@/store/sessionStore'
+import { CommentsPanel } from '../comments/CommentsPanel'
 import { CoinFlip } from './CoinFlip'
 import { ShareLinks } from './ShareLinks'
 
@@ -21,7 +22,9 @@ export function WaitingRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; vie
   const now = useServerNow()
   const isAdmin = viewer.role === 'ADMIN'
   const capIds = new Set([snapshot.teams.HOME.captainId, snapshot.teams.AWAY.captainId])
-  const pool = snapshot.players.filter((p) => !capIds.has(p.id))
+  const pool = snapshot.players.filter((p) => !capIds.has(p.id) && !p.fiftyFifty)
+  const fifty = snapshot.players.filter((p) => !capIds.has(p.id) && p.fiftyFifty)
+  const free = snapshot.positionMode === 'FREE'
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 py-5 sm:px-5">
@@ -31,7 +34,10 @@ export function WaitingRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; vie
           <h1 className="font-display text-3xl font-bold uppercase tracking-wide sm:text-4xl">{snapshot.matchName}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted">
             <span className="inline-flex items-center gap-1"><Settings2 className="size-4" /> Sơ đồ {snapshot.formation.name}</span>
-            <span className="inline-flex items-center gap-1"><Users className="size-4" /> {snapshot.players.length} cầu thủ ({pool.length} chờ pick)</span>
+            <span className="inline-flex items-center gap-1"><Users className="size-4" /> {snapshot.players.length} cầu thủ ({pool.length} chờ pick{fifty.length ? `, ${fifty.length} quay 50/50` : ''})</span>
+            <span className={cn('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold', free ? 'bg-sky-400/15 text-sky-300' : 'bg-gold/15 text-gold')}>
+              {free ? <Shuffle className="size-3.5" /> : <Lock className="size-3.5" />} {free ? 'Pick tự do (không theo vị trí)' : 'Pick theo vị trí'}
+            </span>
           </div>
         </div>
         <Countdown expiresAt={snapshot.expiresAt} />
@@ -72,7 +78,8 @@ export function WaitingRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; vie
         <CaptainCard snapshot={snapshot} side="AWAY" online={presence?.captains.AWAY} isMe={viewer.side === 'AWAY'} />
       </div>
 
-      <div className={cn('grid gap-4', isAdmin && 'lg:grid-cols-[1.4fr_1fr]')}>
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <div className="flex flex-col gap-4">
         <section className="panel p-4">
           <h3 className="hud-label mb-3">Danh sách cầu thủ chờ pick ({pool.length})</h3>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -95,7 +102,25 @@ export function WaitingRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; vie
             })}
           </div>
         </section>
-        {isAdmin && <ShareLinks snapshot={snapshot} />}
+        {fifty.length > 0 && (
+          <section className="panel border-violet-400/30 p-4">
+            <h3 className="hud-label mb-1 flex items-center gap-1.5 text-violet-300"><Dices className="size-3.5" /> Danh sách 50/50 ({fifty.length})</h3>
+            <p className="mb-3 text-xs text-muted">Không pick. Server quay random chia đều cho hai đội ngay khi Admin bấm bắt đầu{fifty.length % 2 ? ' — số lẻ nên người dư cũng được quay random' : ''}.</p>
+            <div className="flex flex-wrap gap-1.5">
+              {fifty.map((p) => (
+                <span key={p.id} className="inline-flex items-center gap-1 rounded-md bg-violet-500/10 px-2 py-0.5 text-xs">
+                  {p.nickname || p.fullName}
+                  {p.positions.map((pos) => <PositionBadge key={pos} position={pos} className="scale-90" />)}
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
+        </div>
+        <div className="flex flex-col gap-4">
+          {isAdmin && <ShareLinks snapshot={snapshot} />}
+          <CommentsPanel snapshot={snapshot} viewer={viewer} />
+        </div>
       </div>
     </div>
   )

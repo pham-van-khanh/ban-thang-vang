@@ -61,7 +61,7 @@ export function SessionScreen({ code, token, adminArea }: { code: string; token?
 
   let screen: React.ReactNode
   if (snapshot.status === 'CREATED' && isAdmin) {
-    const initial: SetupInput = { matchName: snapshot.matchName, players: snapshot.players, formation: snapshot.formation, teams: snapshot.teams }
+    const initial: SetupInput = { matchName: snapshot.matchName, players: snapshot.players, formation: snapshot.formation, positionMode: snapshot.positionMode, teams: snapshot.teams }
     screen = roster ? (
       <SetupForm
         key={`${snapshot.id}-setup`}

@@ -9,6 +9,7 @@
 import { DraftError } from './errors'
 import type {
   DraftSnapshot,
+  LotteryAssignment,
   Player,
   Position,
   Side,
@@ -30,11 +31,19 @@ export function pickedPlayerIds(s: Pick<DraftSnapshot, 'turns'>): Set<string> {
   return ids
 }
 
-/** Cầu thủ còn có thể pick: không phải đội trưởng và chưa bị khóa. */
+export const FIFTY_FIFTY_NOT_PICKABLE = 'Người này thuộc danh sách 50/50 — được quay random, không pick.'
+
+/** Người trong danh sách 50/50 (không tính đội trưởng — đội trưởng không thể là 50/50). */
+export function fiftyFiftyPlayers(s: Pick<DraftSnapshot, 'players' | 'teams'>): Player[] {
+  const caps = captainIds(s)
+  return s.players.filter((p) => p.fiftyFifty && !caps.has(p.id))
+}
+
+/** Cầu thủ còn có thể pick: không phải đội trưởng, không thuộc 50/50 và chưa bị khóa. */
 export function availablePlayers(s: Pick<DraftSnapshot, 'players' | 'teams' | 'turns'>): Player[] {
   const caps = captainIds(s)
   const picked = pickedPlayerIds(s)
-  return s.players.filter((p) => !caps.has(p.id) && !picked.has(p.id))
+  return s.players.filter((p) => !caps.has(p.id) && !p.fiftyFifty && !picked.has(p.id))
 }
 
 export function eligiblePlayers(
@@ -44,8 +53,10 @@ export function eligiblePlayers(
   return availablePlayers(s).filter((p) => p.positions.includes(position))
 }
 
-/** Đội hình hiện tại (đội trưởng + các lượt pick). */
-export function buildRoster(s: Pick<DraftSnapshot, 'teams' | 'turns'>): TeamMember[] {
+type RosterSource = Pick<DraftSnapshot, 'teams' | 'turns' | 'lottery'>
+
+/** Đội hình hiện tại (đội trưởng + 50/50 + các lượt pick). */
+export function buildRoster(s: RosterSource): TeamMember[] {
   const members: TeamMember[] = []
   for (const side of ['HOME', 'AWAY'] as const) {
     const t = s.teams[side]
@@ -55,8 +66,12 @@ export function buildRoster(s: Pick<DraftSnapshot, 'teams' | 'turns'>): TeamMemb
       position: t.captainPosition,
       squadRole: 'STARTER',
       isCaptain: true,
+      isRandom: false,
       turnNo: null,
     })
+  }
+  for (const l of s.lottery ?? []) {
+    members.push({ playerId: l.playerId, side: l.side, position: l.position, squadRole: l.squadRole, isCaptain: false, isRandom: true, turnNo: null })
   }
   for (const t of s.turns) {
     if (t.action !== 'PICK' || !t.playerId || !t.position || !t.squadRole) continue
@@ -66,6 +81,7 @@ export function buildRoster(s: Pick<DraftSnapshot, 'teams' | 'turns'>): TeamMemb
       position: t.position,
       squadRole: t.squadRole,
       isCaptain: false,
+      isRandom: false,
       turnNo: t.turnNo,
     })
   }
@@ -73,7 +89,7 @@ export function buildRoster(s: Pick<DraftSnapshot, 'teams' | 'turns'>): TeamMemb
 }
 
 export function starterCount(
-  s: Pick<DraftSnapshot, 'teams' | 'turns'>,
+  s: RosterSource,
   side: Side,
   position?: Position,
 ): number {
@@ -84,7 +100,7 @@ export function starterCount(
 
 /** BR-SQ-03: còn slot ở vị trí → đá chính, hết slot → dự bị. */
 export function squadRoleFor(
-  s: Pick<DraftSnapshot, 'teams' | 'turns' | 'formation'>,
+  s: RosterSource & Pick<DraftSnapshot, 'formation'>,
   side: Side,
   position: Position,
 ): SquadRole {
@@ -116,7 +132,8 @@ export function getTurnState(s: DraftSnapshot): TurnState | null {
   const side = isLeader ? leader : otherSide(leader)
   const freeByAdmin = !isLeader && s.freePositionTurnNo === turnNo
   let requiredPosition: Position | null = null
-  if (!isLeader && !freeByAdmin) {
+  // BR-PM-02: chế độ FREE không có vị trí bắt buộc → cũng không bao giờ bị chặn.
+  if (!isLeader && !freeByAdmin && s.positionMode !== 'FREE') {
     const leaderTurn = s.turns[turnNo - 2]
     requiredPosition = leaderTurn?.position ?? null
   }
@@ -139,7 +156,7 @@ export function allowedPositions(s: DraftSnapshot, turn: TurnState): Position[] 
  * đội pick sau sẽ không còn ai phù hợp → lượt tiếp theo bị chặn (xem BR-OPEN-01).
  */
 export function wouldBlockFollower(s: DraftSnapshot, turn: TurnState, playerId: string, position: Position): boolean {
-  if (!turn.isLeader) return false
+  if (!turn.isLeader || s.positionMode === 'FREE') return false
   const rest = availablePlayers(s).filter((p) => p.id !== playerId)
   if (rest.length === 0) return false
   return !rest.some((p) => p.positions.includes(position))
@@ -168,6 +185,7 @@ export function applyPick(s: DraftSnapshot, input: PickInput): DraftSnapshot {
   const player = s.players.find((p) => p.id === input.playerId)
   if (!player) throw new DraftError('PLAYER_NOT_FOUND')
   if (captainIds(s).has(player.id)) throw new DraftError('PLAYER_IS_CAPTAIN')
+  if (player.fiftyFifty) throw new DraftError('PLAYER_ALREADY_PICKED', FIFTY_FIFTY_NOT_PICKABLE)
   if (pickedPlayerIds(s).has(player.id)) throw new DraftError('PLAYER_ALREADY_PICKED')
   if (!player.positions.includes(input.position)) throw new DraftError('POSITION_NOT_PLAYABLE')
   if (turn.requiredPosition && input.position !== turn.requiredPosition) throw new DraftError('POSITION_MISMATCH')
@@ -180,7 +198,7 @@ export function applyPick(s: DraftSnapshot, input: PickInput): DraftSnapshot {
     playerId: player.id,
     position: input.position,
     squadRole: squadRoleFor(s, turn.side, input.position),
-    positionRule: turn.isLeader ? 'LEADER_CHOICE' : turn.freeByAdmin ? 'FREE_BY_ADMIN' : 'FOLLOW',
+    positionRule: s.positionMode === 'FREE' ? 'FREE' : turn.isLeader ? 'LEADER_CHOICE' : turn.freeByAdmin ? 'FREE_BY_ADMIN' : 'FOLLOW',
     actor: 'CAPTAIN',
     createdAt: input.now,
   }
@@ -237,6 +255,60 @@ function finalizeTurn(s: DraftSnapshot, record: TurnRecord, now: number): DraftS
   return next
 }
 
+/**
+ * BR-FF-03: xếp vị trí cho người 50/50 theo đúng thứ tự quay.
+ * Với mỗi người: vị trí đầu tiên (theo thứ tự GK → DF → MF → FW) mà họ đăng ký và đội còn slot chính thức;
+ * nếu không còn slot nào phù hợp → dự bị ở vị trí đầu tiên họ đăng ký.
+ * Hàm tất định — server (RPC start_draft) dùng đúng thuật toán này, test đối chiếu được.
+ */
+export function placeLottery(
+  s: Pick<DraftSnapshot, 'teams' | 'formation' | 'players'>,
+  order: { playerId: string; side: Side }[],
+): LotteryAssignment[] {
+  const result: LotteryAssignment[] = []
+  const players = new Map(s.players.map((p) => [p.id, p]))
+  for (const { playerId, side } of order) {
+    const player = players.get(playerId)
+    if (!player) continue
+    const own = POSITIONS.filter((pos) => player.positions.includes(pos))
+    const ctx = { teams: s.teams, turns: [], lottery: result }
+    const open = own.find((pos) => starterCount(ctx, side, pos) < s.formation.slots[pos])
+    result.push({ playerId, side, position: open ?? own[0], squadRole: open ? 'STARTER' : 'SUB' })
+  }
+  return result
+}
+
+/**
+ * BR-FF-02: quay 50/50 — xáo trộn ngẫu nhiên rồi chia xen kẽ, đội nhận người đầu tiên cũng random.
+ * ⇒ hai đội chênh nhau tối đa 1 người; nếu số người lẻ, người dư về đội nào là ngẫu nhiên.
+ */
+export function drawLottery(s: Pick<DraftSnapshot, 'teams' | 'formation' | 'players'>, rng: () => number): LotteryAssignment[] {
+  const ids = fiftyFiftyPlayers(s).map((p) => p.id)
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[ids[i], ids[j]] = [ids[j], ids[i]]
+  }
+  const first: Side = rng() < 0.5 ? 'HOME' : 'AWAY'
+  return placeLottery(s, ids.map((playerId, i) => ({ playerId, side: i % 2 === 0 ? first : otherSide(first) })))
+}
+
+/** Admin bắt đầu: quay 50/50 (BR-FF-02) rồi vào DRAFTING; không còn ai để pick thì hoàn thành luôn. */
+export function beginDraft(s: DraftSnapshot, now: number, rng: () => number): DraftSnapshot {
+  if (s.status !== 'WAITING' || !s.coinFlip) throw new DraftError('INVALID_STATE', 'Cần tung đồng xu trước khi bắt đầu.')
+  const next: DraftSnapshot = {
+    ...s,
+    status: 'DRAFTING',
+    turns: [],
+    lottery: drawLottery(s, rng),
+    freePositionTurnNo: null,
+    completedReason: null,
+    completedAt: null,
+    version: s.version + 1,
+  }
+  if (availablePlayers(next).length === 0) return { ...next, status: 'COMPLETED', completedReason: 'ALL_PICKED', completedAt: now }
+  return next
+}
+
 export interface LineupIssue {
   side: Side
   position: Position
@@ -245,7 +317,7 @@ export interface LineupIssue {
 }
 
 /** BR-END-03: vị trí còn thiếu trong đội hình chính thức. */
-export function lineupIssues(s: Pick<DraftSnapshot, 'teams' | 'turns' | 'formation'>): LineupIssue[] {
+export function lineupIssues(s: RosterSource & Pick<DraftSnapshot, 'formation'>): LineupIssue[] {
   const issues: LineupIssue[] = []
   for (const side of ['HOME', 'AWAY'] as const) {
     for (const pos of POSITIONS) {

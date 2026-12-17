@@ -1,4 +1,4 @@
-import { ClipboardList, Crown, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
+import { ClipboardList, Crown, Dices, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { parseQuickImport } from '@/domain/setup'
 import type { Player, Position, Side, TeamConfig } from '@/domain/types'
@@ -40,6 +40,7 @@ export function PlayerSection({
   countLabel = 'cầu thủ',
   emptyText = 'Chưa có cầu thủ. Thêm từng người hoặc dán cả danh sách.',
   markGuests,
+  fiftyFifty,
 }: {
   players: Player[]
   teams?: Record<Side, TeamConfig>
@@ -49,6 +50,8 @@ export function PlayerSection({
   emptyText?: string
   /** Hiện nhãn "Khách" cho người không thuộc danh sách đội. */
   markGuests?: boolean
+  /** Hiện nút bật/tắt 50/50 cho từng người (BR-FF). */
+  fiftyFifty?: boolean
 }) {
   const [name, setName] = useState('')
   const [nickname, setNickname] = useState('')
@@ -100,7 +103,7 @@ export function PlayerSection({
           {players.map((p, i) => {
             const cap = captainSide(p.id)
             return (
-              <li key={p.id} className={cn('flex items-center gap-2 rounded-xl border bg-bg-elev px-2.5 py-2', p.positions.length === 0 ? 'border-rose-400/50' : 'border-line')}>
+              <li key={p.id} className={cn('flex items-center gap-2 rounded-xl border bg-bg-elev px-2.5 py-2', p.positions.length === 0 ? 'border-rose-400/50' : p.fiftyFifty ? 'border-violet-400/50 bg-violet-500/[0.06]' : 'border-line')}>
                 <span className="w-5 text-right text-[11px] tabular-nums text-muted">{i + 1}</span>
                 <Avatar name={p.fullName} src={p.avatarUrl} size={30} ring={cap && teams ? teams[cap].color : undefined} />
                 <div className="min-w-0 flex-1">
@@ -111,6 +114,22 @@ export function PlayerSection({
                   </div>
                   {p.nickname && <div className="truncate text-[11px] text-muted">“{p.nickname}”</div>}
                 </div>
+                {fiftyFifty && (
+                  <button
+                    type="button"
+                    aria-pressed={!!p.fiftyFifty}
+                    disabled={!!cap}
+                    title={cap ? 'Đội trưởng không thể vào 50/50' : p.fiftyFifty ? 'Bỏ khỏi 50/50 (sẽ được pick)' : 'Đưa vào 50/50 (quay random, không pick)'}
+                    onClick={() => update(p.id, { fiftyFifty: !p.fiftyFifty || undefined })}
+                    className={cn(
+                      'inline-flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-1 text-[10px] font-bold transition',
+                      p.fiftyFifty ? 'border-violet-400/60 bg-violet-500/25 text-violet-200' : 'border-line text-muted hover:text-fg',
+                      cap && 'cursor-not-allowed opacity-30',
+                    )}
+                  >
+                    <Dices className="size-3" /> 50/50
+                  </button>
+                )}
                 <PositionToggles size="sm" value={p.positions} onChange={(v) => update(p.id, { positions: v })} />
                 <Button size="icon" variant="ghost" aria-label={`Sửa ${p.fullName}`} onClick={() => setEditing(p)}>
                   <Pencil className="size-4" />

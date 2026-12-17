@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   applyPick,
   availablePlayers,
+  beginDraft,
+  buildRoster,
+  drawLottery,
+  placeLottery,
   getTurnState,
   lineupIssues,
   resolveBlockedTurn,
@@ -27,12 +31,14 @@ function session(players: Player[], opts: Partial<DraftSnapshot> = {}): DraftSna
     createdAt: T0,
     expiresAt: T0 + 48 * 3600_000,
     formation: DEFAULT_FORMATION,
+    positionMode: 'FOLLOW',
     teams: {
       HOME: { side: 'HOME', name: 'Xanh', color: '#3b82f6', captainId: 'capH', captainPosition: 'MF' },
       AWAY: { side: 'AWAY', name: 'Đỏ', color: '#ef4444', captainId: 'capA', captainPosition: 'MF' },
     },
     players: [player('capH', 'MF'), player('capA', 'MF'), ...players],
     coinFlip: { winner: 'HOME', flippedAt: T0 },
+    lottery: [],
     turns: [],
     freePositionTurnNo: null,
     completedReason: null,
@@ -213,5 +219,96 @@ describe('Kết thúc Draft (BR-END-01, BR-EX-02)', () => {
   it('version tăng sau mỗi lượt (phục vụ đồng bộ realtime)', () => {
     const s = session(POOL)
     expect(pick(s, 'HOME', 'gk1', 'GK').version).toBe(2)
+  })
+})
+
+describe('Chế độ pick không theo vị trí (BR-PM)', () => {
+  const free = (players: Player[]) => session(players, { positionMode: 'FREE' })
+
+  it('đội pick sau chọn vị trí bất kỳ, không bị bắt theo đội trước', () => {
+    let s = free([player('gk', 'GK'), player('f1', 'FW'), player('d1', 'DF')])
+    s = pick(s, 'HOME', 'gk', 'GK')
+    expect(getTurnState(s)!.requiredPosition).toBeNull()
+    s = pick(s, 'AWAY', 'f1', 'FW')
+    expect(s.turns.map((t) => t.positionRule)).toEqual(['FREE', 'FREE'])
+  })
+
+  it('không bao giờ bị chặn, không cảnh báo chặn', () => {
+    let s = free([player('gk', 'GK'), player('d1', 'DF')])
+    const turn = getTurnState(s)!
+    expect(wouldBlockFollower(s, turn, 'gk', 'GK')).toBe(false)
+    s = pick(s, 'HOME', 'gk', 'GK')
+    expect(getTurnState(s)!.blocked).toBe(false)
+    expectCode(() => resolveBlockedTurn(s, 'FREE_POSITION', 2, T0), 'TURN_NOT_BLOCKED')
+  })
+
+  it('vẫn kiểm tra cầu thủ có đăng ký vị trí đó, vẫn chia chính thức / dự bị', () => {
+    let s = free([player('d1', 'DF'), player('d2', 'DF'), player('d3', 'DF'), player('x', 'MF')])
+    expectCode(() => pick(s, 'HOME', 'd1', 'FW'), 'POSITION_NOT_PLAYABLE')
+    s = pick(s, 'HOME', 'd1', 'DF')
+    s = pick(s, 'AWAY', 'x', 'MF')
+    s = pick(s, 'HOME', 'd2', 'DF')
+    s = pick(s, 'AWAY', 'd3', 'DF')
+    expect(s.turns.map((t) => t.squadRole)).toEqual(['STARTER', 'STARTER', 'STARTER', 'STARTER'])
+  })
+})
+
+describe('Danh sách 50/50 (BR-FF)', () => {
+  const ff = (id: string, ...pos: Position[]): Player => ({ ...player(id, ...pos), fiftyFifty: true })
+  const seq = (...values: number[]) => {
+    let i = 0
+    return () => values[i++ % values.length]
+  }
+
+  it('người 50/50 không nằm trong danh sách pick và không pick được', () => {
+    const s = session([player('a', 'DF'), ff('r1', 'MF')])
+    expect(availablePlayers(s).map((p) => p.id)).toEqual(['a'])
+    expectCode(() => pick(s, 'HOME', 'r1', 'MF'), 'PLAYER_ALREADY_PICKED')
+  })
+
+  it('chia đều xen kẽ; số lẻ thì người dư theo đội được quay đầu tiên', () => {
+    const s = session([ff('r1', 'DF'), ff('r2', 'DF'), ff('r3', 'DF'), ff('r4', 'DF'), ff('r5', 'DF')])
+    for (const firstRoll of [0.1, 0.9]) {
+      const lottery = drawLottery(s, seq(0.5, 0.5, 0.5, 0.5, firstRoll))
+      const home = lottery.filter((l) => l.side === 'HOME').length
+      expect(lottery).toHaveLength(5)
+      expect(home).toBe(firstRoll < 0.5 ? 3 : 2)
+      expect(new Set(lottery.map((l) => l.playerId)).size).toBe(5)
+    }
+  })
+
+  it('xếp vị trí: ưu tiên slot chính thức còn trống, hết slot thì dự bị', () => {
+    // 2-3-1: mỗi đội 1 GK, 2 DF. Đội trưởng HOME đá MF.
+    const s = session([ff('gkdf', 'GK', 'DF'), ff('gk2', 'GK'), ff('d1', 'DF'), ff('d2', 'DF')])
+    const out = placeLottery(s, [
+      { playerId: 'gkdf', side: 'HOME' },
+      { playerId: 'gk2', side: 'HOME' },
+      { playerId: 'd1', side: 'HOME' },
+      { playerId: 'd2', side: 'HOME' },
+    ])
+    expect(out.map((l) => `${l.position}:${l.squadRole}`)).toEqual(['GK:STARTER', 'GK:SUB', 'DF:STARTER', 'DF:STARTER'])
+  })
+
+  it('bắt đầu pick: quay 50/50, người được quay chiếm slot trước, lượt pick vẫn từ 1', () => {
+    const waiting = session([player('a', 'GK'), ff('r1', 'GK'), ff('r2', 'GK')], { status: 'WAITING' })
+    const s = beginDraft(waiting, T0, seq(0.3, 0.2))
+    expect(s.status).toBe('DRAFTING')
+    expect(s.lottery).toHaveLength(2)
+    expect(new Set(s.lottery.map((l) => l.side)).size).toBe(2)
+    expect(buildRoster(s).filter((m) => m.isRandom)).toHaveLength(2)
+    expect(getTurnState(s)!.turnNo).toBe(1)
+    // GK của cả hai đội đã có người 50/50 → người pick GK sau đó vào dự bị
+    expect(pick(s, 'HOME', 'a', 'GK').turns[0].squadRole).toBe('SUB')
+  })
+
+  it('chỉ có người 50/50 thì hoàn thành ngay sau khi quay', () => {
+    const waiting = session([ff('r1', 'DF'), ff('r2', 'MF')], { status: 'WAITING' })
+    const s = beginDraft(waiting, T0, seq(0.4))
+    expect(s.status).toBe('COMPLETED')
+    expect(s.completedReason).toBe('ALL_PICKED')
+  })
+
+  it('không bắt đầu được khi chưa tung đồng xu', () => {
+    expectCode(() => beginDraft(session([], { status: 'WAITING', coinFlip: null }), T0, Math.random), 'INVALID_STATE')
   })
 })

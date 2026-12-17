@@ -11,11 +11,12 @@
  *  - Token chỉ lưu dạng SHA-256 hash (giống thiết kế thật). Riêng `devTokens` (token đội trưởng)
  *    lưu bản rõ để Dev Panel mở nhanh các vai trò — KHÔNG tồn tại ở production.
  */
-import { applyPick, availablePlayers, getTurnState, resolveBlockedTurn, SESSION_TTL_MS, type BlockedResolution } from '@/domain/draftEngine'
+import { COMMENT_LIMITS, normalizeComment } from '@/domain/comments'
+import { applyPick, availablePlayers, beginDraft, getTurnState, resolveBlockedTurn, SESSION_TTL_MS, type BlockedResolution } from '@/domain/draftEngine'
 import { DraftError } from '@/domain/errors'
 import { validateSetup, type SetupInput } from '@/domain/setup'
-import type { DraftSnapshot, RosterMember, Side, Viewer } from '@/domain/types'
-import { fairCoin, randomToken, sessionCode, sha256Hex, uuid } from '@/lib/crypto'
+import type { DraftSnapshot, RosterMember, SessionComment, Side, Viewer } from '@/domain/types'
+import { fairCoin, randomToken, secureRandom, sessionCode, sha256Hex, uuid } from '@/lib/crypto'
 import { sleep } from '@/lib/utils'
 import type { CreateSessionResult, DevTools, DraftService, PickRequest, PresenceState, SessionSummary, SessionView } from '../draftService'
 import { clubRosterSeed } from './clubSeed'
@@ -36,6 +37,7 @@ interface SessionRow {
   snapshot: DraftSnapshot
   access: AccessRow // sha256(token)
   devTokens: { HOME: string; AWAY: string }
+  comments?: SessionComment[]
 }
 
 interface ClubRow {
@@ -56,7 +58,14 @@ function loadDb(): MockDb {
     const raw = localStorage.getItem(DB_KEY)
     if (raw) {
       const db = JSON.parse(raw) as MockDb
-      if (db.club && db.sessions) return db
+      if (db.club && db.sessions) {
+        // Dữ liệu tạo trước v0.3 chưa có các trường mới.
+        for (const row of Object.values(db.sessions)) {
+          row.snapshot.positionMode ??= 'FOLLOW'
+          row.snapshot.lottery ??= []
+        }
+        return db
+      }
     }
   } catch {
     /* ignore */
@@ -94,6 +103,10 @@ const rtChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel
 
 function emitChange(code: string, version: number) {
   rtChannel?.postMessage({ type: 'changed', code, version })
+}
+
+function emitComments(code: string) {
+  rtChannel?.postMessage({ type: 'comments', code })
 }
 
 async function isAdminKey(db: MockDb, key: string | undefined): Promise<boolean> {
@@ -221,9 +234,11 @@ export class MockDraftService implements DraftService {
         createdAt,
         expiresAt: createdAt + SESSION_TTL_MS, // BR-LC-02: đúng 48h, không gia hạn
         formation: input.formation,
+        positionMode: input.positionMode ?? 'FOLLOW',
         teams: input.teams,
         players: input.players,
         coinFlip: null,
+        lottery: [],
         turns: [],
         freePositionTurnNo: null,
         completedReason: null,
@@ -259,6 +274,7 @@ export class MockDraftService implements DraftService {
         matchName: input.matchName.trim(),
         players: input.players,
         formation: input.formation,
+        positionMode: input.positionMode ?? 'FOLLOW',
         teams: input.teams,
       })
     })
@@ -304,19 +320,16 @@ export class MockDraftService implements DraftService {
   }
 
   async startDraft(code: string, token: string) {
-    await mutate(code, token, isAdmin, (s) => {
-      if (s.status !== 'WAITING' || !s.coinFlip) throw new DraftError('INVALID_STATE', 'Cần tung đồng xu trước khi bắt đầu.')
-      const next = bump(s, { status: 'DRAFTING', turns: [], freePositionTurnNo: null })
-      if (availablePlayers(next).length === 0) return bump(next, { status: 'COMPLETED', completedReason: 'ALL_PICKED', completedAt: now() })
-      return next
-    })
+    // BR-FF-02: quay 50/50 ngay khi bắt đầu (server random)
+    await mutate(code, token, isAdmin, (s) => beginDraft(s, now(), secureRandom))
   }
 
   async resetDraft(code: string, token: string) {
     await mutate(code, token, isAdmin, (s) => {
       if (s.status !== 'DRAFTING' && s.status !== 'COMPLETED') throw new DraftError('INVALID_STATE')
       // Đề xuất BR-LC-05: reset xóa toàn bộ lượt pick, GIỮ kết quả tung đồng xu, quay về WAITING.
-      return bump(s, { status: 'WAITING', turns: [], freePositionTurnNo: null, completedAt: null, completedReason: null })
+      // BR-FF-05: kết quả 50/50 cũng bị xóa, bắt đầu lại sẽ quay lại.
+      return bump(s, { status: 'WAITING', turns: [], lottery: [], freePositionTurnNo: null, completedAt: null, completedReason: null })
     })
   }
 
@@ -338,6 +351,51 @@ export class MockDraftService implements DraftService {
       (v) => v.role === 'CAPTAIN',
       (s, viewer) => applyPick(s, { side: viewer.side!, playerId: req.playerId, position: req.position, expectedTurnNo: req.expectedTurnNo, now: now() }),
     )
+  }
+
+  async listComments(code: string) {
+    await sleep(40 + Math.random() * 80)
+    const row = getRow(loadDb(), code)
+    return (row.comments ?? []).slice(-COMMENT_LIMITS.listMax)
+  }
+
+  async postComment(code: string, token: string | undefined, authorName: string, body: string) {
+    const input = normalizeComment(authorName, body)
+    await latency()
+    await withLock(async () => {
+      const db = loadDb()
+      const row = getRow(db, code)
+      const viewer = await resolveViewer(db, row, token)
+      const list = (row.comments ??= [])
+      if (list.length >= COMMENT_LIMITS.perSession) throw new DraftError('INVALID_STATE', 'Phiên đã đạt giới hạn số bình luận.')
+      // Mock: giới hạn tốc độ theo tên (server thật giới hạn theo IP + tên).
+      const mine = list.filter((c) => c.authorName.toLowerCase() === input.authorName.toLowerCase())
+      const t = now()
+      if (mine.some((c) => t - c.createdAt < COMMENT_LIMITS.minIntervalMs) || mine.filter((c) => t - c.createdAt < 60_000).length >= COMMENT_LIMITS.perMinute)
+        throw new DraftError('RATE_LIMITED')
+      list.push({ id: uuid(), ...input, role: viewer.role, side: viewer.side, createdAt: t })
+      saveDb(db)
+      emitComments(row.snapshot.code)
+    })
+  }
+
+  async deleteComment(code: string, token: string, commentId: string) {
+    await latency()
+    await withLock(async () => {
+      const db = loadDb()
+      const row = getRow(db, code)
+      if ((await resolveViewer(db, row, token)).role !== 'ADMIN') throw new DraftError('FORBIDDEN')
+      row.comments = (row.comments ?? []).filter((c) => c.id !== commentId)
+      saveDb(db)
+      emitComments(row.snapshot.code)
+    })
+  }
+
+  subscribeComments(code: string, onChange: () => void) {
+    const target = code.toUpperCase()
+    const ch = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(RT_CHANNEL) : null
+    if (ch) ch.onmessage = (e) => e.data?.type === 'comments' && e.data.code === target && onChange()
+    return () => ch?.close()
   }
 
   subscribe(code: string, onChange: (version: number) => void) {

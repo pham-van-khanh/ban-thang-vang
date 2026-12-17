@@ -118,6 +118,9 @@ Mỗi method của `DraftService` tương ứng với một Postgres function. T
 | resolveBlocked | `resolve_blocked(p_code, p_token, p_resolution, p_expected_turn_no)` | Admin | DRAFTING, lượt bị chặn |
 | resetDraft | `reset_draft(p_code, p_token)` | Admin | DRAFTING / COMPLETED |
 | endDraft | `end_draft(p_code, p_token)` | Admin | DRAFTING |
+| listComments | `list_comments(p_code)` | Công khai | Chưa hết hạn |
+| postComment | `post_comment(p_code, p_token, p_author_name, p_body)` | Mọi người (token chỉ để gắn nhãn) | Chưa hết hạn |
+| deleteComment | `delete_comment(p_code, p_token, p_comment_id)` | Admin | — |
 
 **Mã lỗi** (RPC `RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='<CODE>'`, client map sang `DraftError`):
 `NOT_FOUND, SESSION_EXPIRED, FORBIDDEN, INVALID_STATE, NOT_YOUR_TURN, STALE_TURN, PLAYER_NOT_FOUND, PLAYER_IS_CAPTAIN, PLAYER_ALREADY_PICKED, POSITION_NOT_PLAYABLE, POSITION_MISMATCH, TURN_NOT_BLOCKED, INVALID_SETUP`.
@@ -131,6 +134,7 @@ Mỗi method của `DraftService` tương ứng với một Postgres function. T
 | Kênh | Cơ chế | Nội dung |
 |---|---|---|
 | `draft:{session_id}` – event `changed` | **Broadcast** do trigger `AFTER UPDATE ON draft_sessions` gửi bằng `realtime.send(...)` | `{ version }` – không có dữ liệu nghiệp vụ |
+| `comments:{session_id}` – event `changed` | **Broadcast** do trigger trên `session_comments` (thêm/xóa) | `{}` – client gọi lại `list_comments` |
 | `presence:{session_id}` | **Presence** (kênh riêng) – client `track({ role, side })` | Trạng thái online của Admin và đội trưởng, số người xem |
 
 - `session_id` (UUID) chỉ có được sau khi gọi `get_session` với `code` đúng, nên topic không đoán được.

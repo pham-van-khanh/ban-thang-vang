@@ -30,6 +30,20 @@
 | TC-U-19 | EX-04 | U | Không ai được pick | `lineupIssues`: mỗi đội thiếu 4 vị trí; MF 1/3 | ✅ |
 | TC-U-20 | TECH-01 | U | Sau một lần pick | `version` tăng 1 | ✅ |
 
+### 1b. v0.3 — chế độ pick & 50/50 (`draftEngine.test.ts`)
+
+| ID | BR | Loại | Kịch bản | Kết quả mong đợi | Trạng thái |
+|---|---|---|---|---|---|
+| TC-U-30 | PM-02 | U | Chế độ tự do: đội trước pick GK, đội sau pick FW | Không có vị trí bắt buộc; mọi lượt ghi `FREE` | ✅ |
+| TC-U-31 | PM-02 | U | Chế độ tự do, pick người GK duy nhất | Không cảnh báo chặn, lượt sau không bị chặn, `resolveBlocked` → `TURN_NOT_BLOCKED` | ✅ |
+| TC-U-32 | PM-02, PK-04, SQ-03 | U | Chế độ tự do, pick sai vị trí đăng ký / vượt slot | `POSITION_NOT_PLAYABLE`; chính thức/dự bị tính như cũ | ✅ |
+| TC-U-33 | FF-01 | U | Người 50/50 trong danh sách pick / bị pick | Không có trong danh sách; pick → `PLAYER_ALREADY_PICKED` | ✅ |
+| TC-U-34 | FF-02 | U | Quay 5 người 50/50 với hai kết quả random đầu khác nhau | Chia 3–2 hoặc 2–3 theo đội được quay đầu; không trùng người | ✅ |
+| TC-U-35 | FF-03 | U | 4 người 50/50 (GK/DF, GK, DF, DF) cùng về một đội | GK chính thức → GK dự bị → DF chính thức ×2 | ✅ |
+| TC-U-36 | FF-02 | U | Bắt đầu pick có người 50/50 | DRAFTING, người 50/50 chiếm slot trước, lượt pick bắt đầu từ 1 | ✅ |
+| TC-U-37 | FF-02, END-01 | U | Chỉ có người 50/50 ngoài đội trưởng | Hoàn thành ngay sau khi quay | ✅ |
+| TC-U-38 | FF-01 | U | Đội trưởng nằm trong 50/50; chỉ có người 50/50; số 50/50 lẻ (`setup.test.ts`) | Lỗi; hợp lệ; cảnh báo | ✅ |
+
 ## 2. Domain — Setup (`src/domain/setup.test.ts`)
 
 | ID | BR | Kịch bản | Kết quả mong đợi | Trạng thái |
@@ -130,13 +144,16 @@ Chạy bằng `npm run test:integration` trên Supabase local. Kết quả 16/12
 | TC-I-07 | Trận ngẫu nhiên 21 người: **mỗi lượt server trả về phải khớp 100% domain engine** (bên, vị trí, chính thức/dự bị, quy tắc, SKIP, trạng thái); reset giữ đồng xu và hạn phiên | Toàn bộ BR-PK/SQ/EX, BR-LC-05 | ✅ |
 | TC-I-08 | Realtime: subscribe `draft:{id}` → nhận `changed` khi Admin thao tác | BR-TECH | ✅ |
 | TC-I-09 | Phiên quá 48h → SESSION_EXPIRED mọi thao tác; không còn hiện ở "/"; `list_sessions` báo EXPIRED; `purge_expired` xóa hẳn | BR-LC-02/03 | ✅ |
+| TC-I-10 | TC-I-07 chạy **4 tổ hợp**: theo vị trí / tự do × có / không 50/50. Kiểm tra thêm: server quay đúng người 50/50, chia xen kẽ, vị trí khớp `placeLottery` của engine; không pick được người 50/50; reset xóa kết quả quay, bắt đầu lại thì quay lại. Đã chạy lặp 8 lần (32 trận), đều pass. | BR-PM, BR-FF | ✅ |
+| TC-I-11 | Bình luận: người xem / đội trưởng / Admin / token giả → nhãn đúng do server gắn; server tự chuẩn hóa và kiểm tra độ dài; gửi dồn → `RATE_LIMITED`; đội trưởng xóa → FORBIDDEN, Admin xóa được; nhận tín hiệu realtime `comments:{id}` | BR-CM | ✅ |
+| TC-I-12 | Nâng cấp DB đang có phiên pick dở (2 migration cũ) lên v0.3: phiên cũ tự thành "theo vị trí", pick tiếp và bình luận bình thường | — | ✅ (thủ công, 17/12) |
 
 **E2E UI + Supabase** (script Playwright, mỗi vai một browser context riêng): sai mã Admin không vào được; trang "/" chỉ xem; token giả chỉ xem; đội trưởng pick qua UI, người xem ở context khác thấy lượt pick sau khoảng 0,5–0,7 giây (realtime, không đợi polling); đội sau bị bắt đúng vị trí; Admin kết thúc thì người xem thấy màn kết quả. Không có lỗi console. Phát hiện và sửa: modal xác nhận bị panel lịch sử đè lên, do bị render bên trong panel có `backdrop-filter`; nay render qua portal.
 
 ## 8. Cách chạy
 
 ```bash
-npm test           # Unit test (Vitest) – 27 test
+npm test           # Unit test (Vitest) – 38 test
 npm run typecheck  # TypeScript strict
 npm run db:start && npm run test:integration   # 9 test vào Supabase local (cần Docker)
 ```

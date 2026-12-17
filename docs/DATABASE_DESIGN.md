@@ -3,6 +3,12 @@
 > Phiên bản: 0.2 (v0.2: thêm danh sách đội + mã Admin chung của CLB; `session_access` chỉ còn token đội trưởng) — thiết kế, **chưa chạy trên Supabase**. Script SQL bên dưới là bản thiết kế. Script sẽ được tách thành migration và kiểm thử ở Phase 3.
 > Nguyên tắc: RLS **deny-all**, mọi đọc/ghi đi qua RPC `SECURITY DEFINER` (xem [ARCHITECTURE.md §1, §9](ARCHITECTURE.md)).
 
+> **v0.3 (17/12/2026)** — migration `20261217000001_free_mode_fifty_comments.sql`:
+> - `draft_sessions.position_mode` (`FOLLOW` | `FREE`, BR-PM); enum `position_rule` thêm `FREE`.
+> - `players.is_random` (người 50/50, BR-FF); `team_members.is_random` + `random_order` (kết quả quay); constraint `team_members_one_source`: mỗi dòng đến từ đúng một nguồn — đội trưởng, lượt pick (`turn_no`) hoặc quay 50/50.
+> - `start_draft` quay 50/50 bằng `gen_random_bytes`; `make_pick` / `resolve_blocked` hiểu chế độ FREE.
+> - Bảng `session_comments` (RLS deny-all, chỉ lưu hash của IP để giới hạn tốc độ) + RPC `list_comments`, `post_comment`, `delete_comment` + trigger realtime `comments:{session_id}`.
+
 ## 1. ERD
 
 ```mermaid
