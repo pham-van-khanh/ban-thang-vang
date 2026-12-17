@@ -350,6 +350,14 @@ export class MockDraftService implements DraftService {
     return tokens
   }
 
+  async getCaptainLinks(code: string, token: string) {
+    await latency()
+    const db = loadDb()
+    await requireAdmin(db, token)
+    const row = getRow(db, code, true)
+    return now() < row.snapshot.expiresAt ? { HOME: row.devTokens.HOME, AWAY: row.devTokens.AWAY } : null
+  }
+
   async flipCoin(code: string, token: string) {
     await mutate(code, token, isAdmin, (s) => {
       if (s.status !== 'WAITING') throw new DraftError('INVALID_STATE')

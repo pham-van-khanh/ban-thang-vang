@@ -389,6 +389,36 @@ describe.skipIf(!enabled)('Supabase RPC (integration)', () => {
     stats = await expectStatsMatchEngine()
   })
 
+  it.skipIf(!DB_CONTAINER)('Admin xem lại link đội trưởng trên thiết bị khác (BR-RL-10)', async () => {
+    const psql = (sql: string) => execFileSync('docker', ['exec', DB_CONTAINER!, 'psql', '-U', 'postgres', '-qAt', '-c', sql]).toString().trim()
+    const [h, w, x] = [P('H', 'MF'), P('W', 'MF'), P('X', 'MF')]
+    const { code, captainTokens } = await svc.createSession(ADMIN, setup([h, w, x], h, 'MF', w, 'MF'))
+    expect(await svc.getCaptainLinks(code, ADMIN)).toEqual(captainTokens)
+    expect(await errorCode(svc.getCaptainLinks(code, captainTokens.HOME))).toBe('FORBIDDEN')
+    expect(await errorCode(svc.getCaptainLinks(code, 'sai'))).toBe('FORBIDDEN')
+    expect(await errorCode(svc.getCaptainLinks('KHONGTONTAI', ADMIN))).toBe('NOT_FOUND')
+    // DB không chứa token dạng rõ
+    expect(psql(`select count(*) from public.session_access where position(convert_to('${captainTokens.HOME}', 'UTF8') in token_enc) > 0`)).toBe('0')
+
+    // vẫn lấy được khi đang pick; tạo lại link → trả link mới, link cũ hết quyền
+    await svc.openWaitingRoom(code, ADMIN)
+    await svc.flipCoin(code, ADMIN)
+    await svc.startDraft(code, ADMIN)
+    const rotated = await svc.rotateCaptainLinks(code, ADMIN)
+    expect(await svc.getCaptainLinks(code, ADMIN)).toEqual(rotated)
+    expect((await svc.getSession(code, captainTokens.HOME)).viewer.role).toBe('SPECTATOR')
+    expect((await svc.getSession(code, rotated.AWAY)).viewer).toEqual({ role: 'CAPTAIN', side: 'AWAY' })
+
+    // phiên tạo trước v0.5 (không có bản mã hóa) → null, UI đề nghị tạo lại
+    psql(`update public.session_access set token_enc = null where session_id = (select id from public.draft_sessions where code = '${code}')`)
+    expect(await svc.getCaptainLinks(code, ADMIN)).toBeNull()
+    await svc.rotateCaptainLinks(code, ADMIN)
+    expect(await svc.getCaptainLinks(code, ADMIN)).not.toBeNull()
+    // quá 48h → link vô dụng → null
+    psql(`set session_replication_role = replica; update public.draft_sessions set created_at = now() - interval '49 hours', expires_at = now() - interval '1 hour', status = 'COMPLETED', completed_at = now(), completed_reason = 'ADMIN_ENDED' where code = '${code}'`)
+    expect(await svc.getCaptainLinks(code, ADMIN)).toBeNull()
+  })
+
   it.skipIf(!DB_CONTAINER)('hết hạn 48h: chặn mọi thao tác, rồi bị dọn', async () => {
     const [h, w, x] = [P('H', 'MF'), P('W', 'MF'), P('X', 'MF')]
     const { code } = await svc.createSession(ADMIN, setup([h, w, x], h, 'MF', w, 'MF'))

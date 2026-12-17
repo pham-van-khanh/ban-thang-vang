@@ -5,16 +5,16 @@ import type { DraftSnapshot, Position, Side, Viewer } from '@/domain/types'
 import { cn } from '@/lib/utils'
 import { useSessionStore } from '@/store/sessionStore'
 import { CommentsPanel, useComments } from '../comments/CommentsPanel'
+import { ShareLinks } from '../waiting/ShareLinks'
 import { AdminDraftControls, BlockedNotice } from './AdminControls'
 import { PickConfirmBar } from './PickConfirmBar'
-import { PickHistory } from './PickHistory'
 import { PickSplash } from './PickSplash'
 import { PlayerPool, type PositionFilter } from './PlayerPool'
 import { TeamPanel } from './TeamPanel'
 import { TurnBanner } from './TurnBanner'
 import { turnContext } from './selectors'
 
-type MobileTab = 'pool' | Side | 'history' | 'chat'
+type MobileTab = 'pool' | Side | 'chat'
 
 /**
  * Screen 04 — Draft Room.
@@ -116,8 +116,8 @@ export function DraftRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; viewe
           <AdminDraftControls />
         </section>
       )}
-      <PickHistory snapshot={snapshot} className="hidden lg:block" />
       <CommentsPanel snapshot={snapshot} viewer={viewer} state={comments} className="hidden lg:flex" />
+      {viewer.role === 'ADMIN' && <ShareLinks snapshot={snapshot} />}
     </div>
   )
 
@@ -127,13 +127,12 @@ export function DraftRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; viewe
 
       {/* Mobile tabs */}
       <div className="sticky top-14 z-30 -mx-3 mb-3 border-b border-line bg-bg/90 px-3 py-2 backdrop-blur lg:hidden">
-        <div className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-1 rounded-xl bg-bg-elev p-1">
+        <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1 rounded-xl bg-bg-elev p-1">
           {(
             [
               ['HOME', snapshot.teams.HOME.name],
               ['pool', 'Chọn'],
               ['AWAY', snapshot.teams.AWAY.name],
-              ['history', 'Lịch sử'],
               ['chat', ''],
             ] as [MobileTab, string][]
           ).map(([key, label]) => {
@@ -160,9 +159,6 @@ export function DraftRoom({ snapshot, viewer }: { snapshot: DraftSnapshot; viewe
         <div className={cn(tab === 'HOME' ? 'block' : 'hidden', 'lg:block')}>{teamPanel('HOME')}</div>
         <div className={cn(tab === 'pool' ? 'block' : 'hidden', 'order-first lg:order-none lg:block')}>{center}</div>
         <div className={cn(tab === 'AWAY' ? 'block' : 'hidden', 'lg:block')}>{teamPanel('AWAY')}</div>
-        <div className={cn(tab === 'history' ? 'block' : 'hidden', 'lg:hidden')}>
-          <PickHistory snapshot={snapshot} maxHeight="max-h-none" />
-        </div>
         <div className={cn(tab === 'chat' ? 'block' : 'hidden', 'lg:hidden')}>
           <CommentsPanel snapshot={snapshot} viewer={viewer} state={comments} maxHeight="max-h-[60vh]" />
         </div>

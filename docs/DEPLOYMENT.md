@@ -55,8 +55,9 @@ Mỗi file mới trong `supabase/migrations/` phải chạy **một lần**, đ�
 |---|---|---|
 | `20261216000001_init.sql` | Bảng, bảo mật, RPC | ✅ 16/12 |
 | `20261216000002_cron_and_roster.sql` | Cron dọn dẹp, 23 thành viên | ✅ 16/12 |
-| `20261217000001_free_mode_fifty_comments.sql` | Pick tự do, 50/50, bình luận (v0.3) | ⬜ |
-| `20261217000002_match_results_history.sql` | Kết quả trận, lịch sử trận, % thắng (v0.4) | ⬜ |
+| `20261217000001_free_mode_fifty_comments.sql` | Pick tự do, 50/50, bình luận (v0.3) | ✅ 17/12 |
+| `20261217000002_match_results_history.sql` | Kết quả trận, lịch sử trận, % thắng (v0.4) | ✅ 17/12 |
+| `20261217000003_captain_links_recovery.sql` | Admin xem lại link đội trưởng ở mọi thiết bị (v0.5) | ⬜ |
 
 Cách chạy: SQL Editor → New query → dán toàn bộ file → **Run** → phải báo *Success*. Chạy file v0.3 xong mới chạy file v0.4. Cả hai file an toàn với dữ liệu đang có: phiên cũ tự nhận chế độ "theo vị trí" và vẫn pick tiếp được; trận cũ đã chia đội xong xuất hiện trong lịch sử với trạng thái "chưa có kết quả". File v0.4 chạy lại lần nữa cũng không lỗi.
 

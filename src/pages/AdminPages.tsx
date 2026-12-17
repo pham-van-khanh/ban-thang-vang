@@ -256,7 +256,7 @@ function AdminDashboard({ adminKey, onLogout }: { adminKey: string; onLogout: ()
                   </div>
                   <ResultPicker summary={s} busy={busy === `result:${s.code}`} onPick={(r) => void setResult(s, r)} />
                   <Button size="sm" variant="ghost" onClick={() => window.open(`/m/${s.code}`, '_blank')}><ExternalLink className="size-3.5" /> Xem</Button>
-                  <Button size="sm" onClick={() => navigate(`/admin/s/${s.code}`)}>Mở</Button>
+                  <Button size="sm" onClick={() => navigate(`/admin/s/${s.code}`)}>Quản lý</Button>
                   <Button size="icon" variant="ghost" aria-label={`Xóa trận ${s.matchName}`} onClick={() => setToDelete(s)}><Trash2 className="size-4" /></Button>
                 </li>
               ))}

@@ -15,6 +15,8 @@
 > - Helper `app.find_viewable` (còn hạn hoặc COMPLETED) dùng cho `get_session`, `list_comments`. `get_session` chỉ nhận token đội trưởng khi còn hạn.
 > - RPC mới: `set_match_result`, `delete_session`, `list_matches`, `get_player_stats` (gom theo `players.roster_member_id`, khách không tính). `reset_draft` xóa cả kết quả trận. `list_sessions` trả thêm `completedAt`, `matchResult`, `teams`.
 
+> **v0.5 (17/12/2026)** — migration `20261217000003_captain_links_recovery.sql`: `session_access.token_enc` = `pgp_sym_encrypt(token, mã Admin, aes256)`. `create_session` / `rotate_captain_links` ghi thêm cột này; RPC `get_captain_links` giải mã bằng mã Admin gửi lên (sai mã / mã đã đổi / chưa có bản mã hóa → null). Xác thực đội trưởng vẫn chỉ dùng `token_hash`.
+
 ## 1. ERD
 
 ```mermaid

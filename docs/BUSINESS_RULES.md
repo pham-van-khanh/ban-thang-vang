@@ -1,6 +1,6 @@
 # Business Rules — Football Draft Sân 7
 
-> Phiên bản: 0.4 · Cập nhật: 2026-12-17 (v0.4: kết quả trận, lịch sử trận, % thắng, giữ trận đã xong — mục 10b, 10c, BR-LC-07; v0.3: chế độ pick không theo vị trí, danh sách 50/50, bình luận — mục 8b, 8c, 11b; v0.2: Danh sách đội, mã Admin chung, `/` chỉ xem)
+> Phiên bản: 0.5 · Cập nhật: 2026-12-17 (v0.5: Admin xem lại link đội trưởng ở mọi thiết bị — BR-RL-10, bỏ lịch sử pick khỏi giao diện; v0.4: kết quả trận, lịch sử trận, % thắng, giữ trận đã xong — mục 10b, 10c, BR-LC-07; v0.3: chế độ pick không theo vị trí, danh sách 50/50, bình luận — mục 8b, 8c, 11b; v0.2: Danh sách đội, mã Admin chung, `/` chỉ xem)
 >
 > Mỗi quy tắc có mã định danh (`BR-xx-nn`) để truy vết sang code, test và tài liệu khác.
 > Cột **Nguồn** cho biết quy tắc đến từ đâu:
@@ -37,6 +37,7 @@
 | BR-RL-07 | Một người có thể vừa là Admin vừa là đội trưởng. Khi đó người này dùng trang `/admin` để điều phối và link đội trưởng để pick. | Giả định |
 | BR-RL-08 | **Một mã Admin chung cho cả CLB** (không có link Admin riêng cho từng phiên). Vào bằng cách nhập mã tại `/admin` hoặc dùng link có sẵn `/admin#k={mã}`. Thiết bị đã đăng nhập sẽ nhớ mã cho đến khi đăng xuất. | Spec (v0.2) |
 | BR-RL-09 | Link đội trưởng được Admin **gửi riêng** cho 2 đội trưởng. Trường hợp gửi vào nhóm chung → xem **BR-OPEN-12**. | Spec (v0.2) |
+| BR-RL-10 | **(v0.5)** Trong trang Quản lý phiên, Admin **xem lại được link 2 đội trưởng** ở mọi bước (phòng chờ, đang pick, đã xong) và trên **mọi thiết bị** đăng nhập bằng mã Admin. Server lưu token dạng hash để xác thực, kèm một bản **mã hóa bằng mã Admin** để Admin lấy lại. Phiên tạo trước v0.5 hoặc tạo trước khi đổi mã Admin thì không lấy lại được, phải **Tạo lại link** (có hỏi xác nhận vì link cũ mất hiệu lực ngay). Quá 48 giờ thì không hiện link nữa (BR-LC-07). | Spec (v0.5) |
 
 ## 2b. Danh sách đội (BR-RO)
 

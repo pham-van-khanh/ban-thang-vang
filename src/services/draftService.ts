@@ -83,6 +83,11 @@ export interface DraftService {
   openWaitingRoom(code: string, token: string): Promise<void>
   reopenSetup(code: string, token: string): Promise<void>
   rotateCaptainLinks(code: string, token: string): Promise<Record<Side, string>>
+  /**
+   * BR-RL-10: link đội trưởng hiện hành, Admin xem lại được trên thiết bị bất kỳ.
+   * null = phiên tạo trước v0.5, mã Admin đã đổi, hoặc phiên đã quá 48h → dùng rotateCaptainLinks.
+   */
+  getCaptainLinks(code: string, token: string): Promise<Record<Side, string> | null>
   flipCoin(code: string, token: string): Promise<void>
   startDraft(code: string, token: string): Promise<void>
   resetDraft(code: string, token: string): Promise<void>

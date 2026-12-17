@@ -2,6 +2,8 @@
 
 Website chia đội bóng đá sân 7 theo hình thức **pick lần lượt** giữa hai đội trưởng, lấy cảm hứng từ Champion Select của Liên Minh Huyền Thoại. Người xem theo dõi realtime qua link và bình luận chỉ cần nhập tên.
 
+**v0.5:** Admin xem lại **link 2 đội trưởng** trong trang Quản lý ở mọi bước, trên mọi thiết bị · sân nhỏ lại, tên cầu thủ to hơn, bỏ lịch sử pick.
+
 **v0.4:** Admin cập nhật **đội thắng / hòa** (không cần tỉ số) · trang chủ hiện **trận gần nhất, các trận trước và % thắng của từng người** (ẩn khi đang chia đội tuần mới) · trận đã xong được giữ tới khi Admin xóa.
 
 **v0.3:** Admin chọn pick **theo vị trí** hoặc **tự do** · danh sách **50/50** được server quay random chia đều khi bắt đầu · **bình luận** trực tiếp.
@@ -29,7 +31,7 @@ Không cần cấu hình gì thêm: mặc định dùng mock data (`VITE_DATA_SO
 | `npm run build` | Typecheck và build production vào `dist/` |
 | `npm run preview` | Chạy thử bản build |
 | `npm run db:start` / `db:reset` / `db:stop` | Supabase local (Docker) |
-| `npm run test:integration` | 14 test RPC vào Supabase local (phân quyền, race, hết hạn, realtime, đối chiếu engine, % thắng) |
+| `npm run test:integration` | 15 test RPC vào Supabase local (phân quyền, race, hết hạn, realtime, đối chiếu engine, % thắng) |
 | `npm run dev:supabase` | UI dùng Supabase local |
 | `npm run admin-key` | Sinh mã Admin và câu SQL (chỉ chứa hash) để đặt trên Supabase |
 

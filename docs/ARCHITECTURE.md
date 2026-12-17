@@ -114,7 +114,8 @@ Mỗi method của `DraftService` tương ứng với một Postgres function. T
 | updateSetup | `update_setup(p_code, p_token, p_payload)` | Admin | CREATED |
 | openWaitingRoom | `open_waiting_room(p_code, p_token)` | Admin | CREATED |
 | reopenSetup | `reopen_setup(p_code, p_token)` | Admin | WAITING, chưa tung |
-| rotateCaptainLinks | `rotate_captain_links(p_code, p_token)` | Admin | Mọi trạng thái |
+| rotateCaptainLinks | `rotate_captain_links(p_code, p_token)` | Admin | Còn hạn |
+| getCaptainLinks | `get_captain_links(p_code, p_token)` → `{HOME, AWAY}` hoặc null | Admin | Còn hạn (BR-RL-10) |
 | flipCoin | `flip_coin(p_code, p_token)` | Admin | WAITING, chưa tung |
 | startDraft | `start_draft(p_code, p_token)` | Admin | WAITING, đã tung |
 | makePick | `make_pick(p_code, p_token, p_player_id, p_position, p_expected_turn_no)` | Captain đúng lượt | DRAFTING |

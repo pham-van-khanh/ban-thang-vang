@@ -29,7 +29,7 @@ export function TeamLineups({ snapshot }: { snapshot: DraftSnapshot }) {
               </div>
               <div className="text-xs text-muted">{v.starters.length} chính thức · {v.subs.length} dự bị · tổng {v.starters.length + v.subs.length}</div>
             </div>
-            <Pitch team={team} view={v} />
+            <Pitch team={team} view={v} className="mx-auto w-full max-w-[380px]" />
             <div>
               <div className="hud-label mb-1">Dự bị</div>
               <div className="flex flex-wrap gap-1.5">

@@ -10,11 +10,12 @@ import { Modal } from '@/components/ui/modal'
 import { copyText, sessionUrl } from '@/lib/links'
 import { useServerNow } from '@/hooks/useNow'
 import { formatDateTime } from '@/lib/time'
+import { cn } from '@/lib/utils'
 import { useSessionStore } from '@/store/sessionStore'
 import { toast } from '@/store/toastStore'
-import { PickHistory } from '@/features/draft/PickHistory'
 import { teamView } from '@/features/draft/selectors'
 import { CommentsPanel } from '../comments/CommentsPanel'
+import { ShareLinks } from '../waiting/ShareLinks'
 import { MatchResultControl, ResultBanner, resultLabel } from './MatchResult'
 import { TeamLineups } from './TeamLineups'
 
@@ -29,6 +30,7 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
   const unpicked = availablePlayers(snapshot)
   // BR-LC-07: quá 48h thì trận chỉ còn để xem (không reset / bình luận thêm được nữa)
   const archived = useServerNow(30_000) >= snapshot.expiresAt
+  const showLinks = viewer.role === 'ADMIN' && !archived // link đội trưởng hết tác dụng sau 48h
 
   const exportImage = async () => {
     if (!captureRef.current) return
@@ -128,9 +130,9 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
         </section>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <PickHistory snapshot={snapshot} maxHeight="max-h-[28rem]" />
+      <div className={cn('grid gap-4', showLinks && 'lg:grid-cols-2')}>
         <CommentsPanel snapshot={snapshot} viewer={viewer} maxHeight="max-h-[24rem]" />
+        {showLinks && <ShareLinks snapshot={snapshot} />}
       </div>
 
       <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Reset lượt pick?">

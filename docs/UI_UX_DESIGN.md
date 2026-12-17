@@ -78,7 +78,7 @@ Màu đội được truyền vào component qua prop `color`. Nền và glow d�
 ### Screen 04 — Draft Room
 **Desktop (≥ 1024px):** `[Đội 1 | Pool + lượt | Đội 2]`, tỉ lệ cột 1 : 1,7 : 1.
 - Đội đang có lượt: viền và glow màu đội, nhãn "Đang chọn" nhấp nháy.
-- Cột giữa (từ trên xuống): TurnBanner → (thông báo bị chặn) → (đối với đội trưởng không có lượt: "Đang chờ X pick…") → Pool → ConfirmBar (chỉ đội trưởng có lượt) → Điều khiển Admin (Reset / Kết thúc) → Lịch sử pick.
+- Cột giữa (từ trên xuống): TurnBanner → (thông báo bị chặn) → (đối với đội trưởng không có lượt: "Đang chờ X pick…") → Pool → ConfirmBar (chỉ đội trưởng có lượt) → Điều khiển Admin (Reset / Kết thúc) → Bình luận → Chia sẻ link (chỉ Admin). Không hiện lịch sử pick (bỏ từ v0.5).
 
 **Mobile (< 1024px):** thanh tab dính dưới header: **[Đội 1] [Chọn] [Đội 2] [Lịch sử]**, mặc định mở tab *Chọn*. Tab của đội đang có lượt có chấm màu nhấp nháy. ConfirmBar dính đáy, tính cả safe-area của iPhone.
 

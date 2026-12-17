@@ -119,6 +119,10 @@ export class SupabaseDraftService implements DraftService {
     return this.rpc<Record<Side, string>>('rotate_captain_links', { p_code: code, p_token: token })
   }
 
+  getCaptainLinks(code: string, token: string) {
+    return this.rpc<Record<Side, string> | null>('get_captain_links', { p_code: code, p_token: token })
+  }
+
   async flipCoin(code: string, token: string) {
     await this.rpc('flip_coin', { p_code: code, p_token: token })
   }

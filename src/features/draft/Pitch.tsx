@@ -22,7 +22,7 @@ export function Pitch({
 }) {
   return (
     <div
-      className={cn('pitch-lines relative overflow-hidden rounded-xl border border-white/10', size === 'sm' ? 'aspect-[4/5]' : 'aspect-[3/4]', className)}
+      className={cn('pitch-lines relative overflow-hidden rounded-xl border border-white/10', size === 'sm' ? 'aspect-[5/6]' : 'aspect-[4/5]', className)}
       style={{ boxShadow: `inset 0 0 60px ${alpha(team.color, 0.18)}` }}
     >
       {/* Vạch sân */}
@@ -49,7 +49,7 @@ export function Pitch({
 function Slot({ position, member, team, highlight, size }: { position: Position; member: MemberView | null; team: TeamConfig; highlight: boolean; size: 'sm' | 'md' }) {
   const dim = size === 'sm' ? 34 : 44
   return (
-    <div className="flex w-[22%] min-w-0 flex-col items-center gap-1">
+    <div className="flex w-[24%] min-w-0 flex-col items-center gap-1">
       <AnimatePresence mode="popLayout">
         {member ? (
           <motion.div
@@ -85,7 +85,7 @@ function Slot({ position, member, team, highlight, size }: { position: Position;
         )}
       </AnimatePresence>
       <span
-        className={cn('max-w-full truncate rounded px-1 text-center font-semibold leading-tight', size === 'sm' ? 'text-[9px]' : 'text-[10px]')}
+        className={cn('max-w-full truncate rounded px-1 text-center font-semibold leading-tight', size === 'sm' ? 'text-[11px]' : 'text-xs')}
         style={member ? { background: alpha(team.color, 0.85), color: readableOn(team.color) } : { color: 'rgb(255 255 255 / 0.35)' }}
       >
         {member ? shortName(member.player) : 'Trống'}
