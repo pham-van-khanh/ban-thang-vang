@@ -13,6 +13,7 @@ import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { applyPick, availablePlayers, eligiblePlayers, getTurnState, placeLottery, resolveBlockedTurn } from '@/domain/draftEngine'
 import { isDraftError } from '@/domain/errors'
+import { computePlayerStats, sortStats } from '@/domain/history'
 import { DEFAULT_FORMATION } from '@/domain/formations'
 import type { SetupInput } from '@/domain/setup'
 import type { DraftSnapshot, Player, Position, PositionMode, Side } from '@/domain/types'
@@ -59,6 +60,32 @@ async function startedSession(input: SetupInput) {
   await svc.startDraft(created.code, ADMIN)
   const { snapshot } = await svc.getSession(created.code)
   return { ...created, snapshot }
+}
+
+/** Pick ngẫu nhiên hợp lệ (theo engine) tới khi hết người. */
+async function playToEnd(code: string, tokens: Record<Side, string>) {
+  for (let guard = 0; guard < 40; guard++) {
+    const { snapshot } = await svc.getSession(code)
+    if (snapshot.status !== 'DRAFTING') return snapshot
+    const turn = getTurnState(snapshot)!
+    if (turn.blocked) {
+      await svc.resolveBlocked(code, ADMIN, 'FREE_POSITION', turn.turnNo)
+      continue
+    }
+    const pool = turn.requiredPosition ? eligiblePlayers(snapshot, turn.requiredPosition) : availablePlayers(snapshot)
+    const player = pool[Math.floor(Math.random() * pool.length)]
+    await svc.makePick(code, tokens[turn.side], { playerId: player.id, position: turn.requiredPosition ?? player.positions[0], expectedTurnNo: turn.turnNo })
+  }
+  throw new Error('playToEnd: quá nhiều lượt')
+}
+
+/** Thống kê server phải khớp engine tính lại từ toàn bộ trận đã xong (đáp án độc lập). */
+async function expectStatsMatchEngine() {
+  const roster = await svc.getRoster(ADMIN)
+  const snapshots = await Promise.all((await svc.listMatches()).map(async (m) => (await svc.getSession(m.code)).snapshot))
+  const server = await svc.getPlayerStats()
+  expect(sortStats(server)).toEqual(computePlayerStats(snapshots, roster))
+  return server
 }
 
 /** So sánh phần nghiệp vụ của các lượt (bỏ createdAt). */
@@ -274,6 +301,92 @@ describe.skipIf(!enabled)('Supabase RPC (integration)', () => {
     for (let i = 0; i < 50 && versions.length === 0; i++) await new Promise((r) => setTimeout(r, 100))
     unsub()
     expect(versions.length).toBeGreaterThan(0)
+  })
+
+  it.skipIf(!DB_CONTAINER)('kết quả trận, lịch sử, % thắng; trận đã xong được giữ sau 48h; Admin xóa trận', async () => {
+    const psql = (sql: string) => execFileSync('docker', ['exec', DB_CONTAINER!, 'psql', '-U', 'postgres', '-qAt', '-c', sql]).toString().trim()
+    const roster = await svc.getRoster(ADMIN)
+    expect(roster.length).toBeGreaterThanOrEqual(8)
+    const members = roster.slice(0, 8)
+    const guest = P('Khách mời', 'MF')
+    const players = (fiftyFifty: string[]): Player[] => [
+      ...members.map((m) => ({ id: crypto.randomUUID(), fullName: m.fullName, positions: m.positions, rosterId: m.id, fiftyFifty: fiftyFifty.includes(m.id) })),
+      { ...guest, id: crypto.randomUUID() },
+    ]
+    const before = new Map((await svc.getPlayerStats()).map((x) => [x.rosterId, x]))
+
+    const play = async (fifty: string[]) => {
+      const list = players(fifty)
+      const s = await startedSession(setup(list, list[0], list[0].positions[0], list[1], list[1].positions[0], 'FREE'))
+      return { ...s, final: await playToEnd(s.code, s.captainTokens) }
+    }
+
+    // Chưa chia xong thì chưa ghi được kết quả; chỉ Admin ghi được
+    const [h, w, x] = [P('H', 'MF'), P('W', 'MF'), P('X', 'MF')]
+    const drafting = await startedSession(setup([h, w, x], h, 'MF', w, 'MF'))
+    expect(await errorCode(svc.setMatchResult(drafting.code, ADMIN, 'HOME'))).toBe('INVALID_STATE')
+
+    const m1 = await play([members[7].id]) // thành viên 50/50 cũng được tính
+    expect(m1.final.status).toBe('COMPLETED')
+    expect(m1.final.matchResult).toBeNull()
+    expect(await errorCode(svc.setMatchResult(m1.code, m1.captainTokens.HOME, 'HOME'))).toBe('FORBIDDEN')
+    expect((await client!.rpc('set_match_result', { p_code: m1.code, p_token: ADMIN, p_result: 'X' })).error?.message).toBe('INVALID_INPUT')
+    await svc.setMatchResult(m1.code, ADMIN, 'HOME')
+    expect((await svc.getSession(m1.code)).snapshot).toMatchObject({ matchResult: 'HOME', resultAt: expect.any(Number) })
+
+    const m2 = await play([])
+    await svc.setMatchResult(m2.code, ADMIN, 'DRAW')
+    const m3 = await play([])
+    await svc.setMatchResult(m3.code, ADMIN, 'HOME') // đổi kết quả được
+    await svc.setMatchResult(m3.code, ADMIN, null)
+    expect((await svc.getSession(m3.code)).snapshot).toMatchObject({ matchResult: null, resultAt: null })
+    await svc.setMatchResult(m3.code, ADMIN, 'AWAY')
+
+    const matches = await svc.listMatches()
+    expect(matches.slice(0, 3).map((m) => [m.code, m.result])).toEqual([[m3.code, 'AWAY'], [m2.code, 'DRAW'], [m1.code, 'HOME']])
+    expect(matches[0].teams.HOME.name).toBe('Xanh')
+
+    // Đội trưởng HOME (members[0]) ở cả 3 trận: thắng / hòa / thua → +3 trận, 1 thắng
+    let stats = await expectStatsMatchEngine()
+    const cap = stats.find((x) => x.rosterId === members[0].id)!
+    const prev = before.get(members[0].id) ?? { played: 0, wins: 0, draws: 0, losses: 0 }
+    expect([cap.played - prev.played, cap.wins - prev.wins, cap.draws - prev.draws, cap.losses - prev.losses]).toEqual([3, 1, 1, 1])
+    expect(stats.some((x) => x.fullName === 'Khách mời')).toBe(false)
+
+    // Reset trận đã có kết quả → bỏ luôn kết quả (đội thay đổi)
+    await svc.resetDraft(m2.code, ADMIN)
+    expect((await svc.getSession(m2.code)).snapshot.matchResult).toBeNull()
+    expect((await svc.listMatches()).some((m) => m.code === m2.code)).toBe(false)
+    await expectStatsMatchEngine()
+
+    // Quá 48h: trận đã xong vẫn xem được, link đội trưởng hết tác dụng, không pick / reset / bình luận thêm
+    await svc.postComment(m3.code, undefined, 'Khán giả', 'Trận hay')
+    psql(`set session_replication_role = replica; update public.draft_sessions set created_at = now() - interval '72 hours', expires_at = now() - interval '24 hours' where code in ('${m3.code}', '${m2.code}')`)
+    const old = await svc.getSession(m3.code, m3.captainTokens.HOME)
+    expect(old.snapshot.status).toBe('COMPLETED')
+    expect(old.viewer.role).toBe('SPECTATOR')
+    expect((await svc.getSession(m3.code, ADMIN)).viewer.role).toBe('ADMIN')
+    expect(await errorCode(svc.resetDraft(m3.code, ADMIN))).toBe('SESSION_EXPIRED')
+    expect(await errorCode(svc.postComment(m3.code, undefined, 'Khán giả 2', 'muộn'))).toBe('SESSION_EXPIRED')
+    expect((await svc.listComments(m3.code)).map((c) => c.body)).toEqual(['Trận hay'])
+    await svc.setMatchResult(m3.code, ADMIN, 'HOME') // Admin vẫn sửa được kết quả sau 48h
+    expect((await svc.listSessions(ADMIN)).find((x) => x.code === m3.code)).toMatchObject({ status: 'COMPLETED', matchResult: 'HOME', teams: { HOME: { name: 'Xanh' }, AWAY: { name: 'Đỏ' } } })
+    expect(await errorCode(svc.getSession(m2.code))).toBe('SESSION_EXPIRED') // chưa xong (đã reset) → hết hạn như cũ
+
+    psql('select app.purge_expired()')
+    expect((await svc.getSession(m3.code)).snapshot.matchResult).toBe('HOME') // không bị dọn
+    expect(psql(`select count(*) from public.session_comments c join public.draft_sessions s on s.id = c.session_id where s.code = '${m3.code}' and (c.rate_key is not null or c.ip_key is not null)`)).toBe('0')
+    psql(`set session_replication_role = replica; update public.draft_sessions set expires_at = now() - interval '2 hours' where code = '${m2.code}'`)
+    psql('select app.purge_expired()')
+    expect(await errorCode(svc.getSession(m2.code))).toBe('NOT_FOUND')
+
+    // Admin xóa trận → biến mất khỏi lịch sử, thống kê tính lại
+    expect(await errorCode(svc.deleteSession(m1.captainTokens.HOME, m1.code))).toBe('FORBIDDEN')
+    await svc.deleteSession(ADMIN, m1.code)
+    expect(await errorCode(svc.getSession(m1.code))).toBe('NOT_FOUND')
+    expect(await errorCode(svc.deleteSession(ADMIN, m1.code))).toBe('NOT_FOUND')
+    expect((await svc.listMatches()).some((m) => m.code === m1.code)).toBe(false)
+    stats = await expectStatsMatchEngine()
   })
 
   it.skipIf(!DB_CONTAINER)('hết hạn 48h: chặn mọi thao tác, rồi bị dọn', async () => {

@@ -64,7 +64,7 @@ export function AppHeader({ snapshot, viewer, connected, right }: { snapshot?: D
                 </span>
               )}
               {viewer && <RoleBadge viewer={viewer} snapshot={snapshot} />}
-              <Countdown expiresAt={snapshot.expiresAt} compact />
+              {snapshot.status !== 'COMPLETED' && <Countdown expiresAt={snapshot.expiresAt} compact />}
               {right}
             </div>
           </>

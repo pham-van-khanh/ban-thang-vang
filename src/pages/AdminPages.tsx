@@ -1,18 +1,20 @@
 import { motion } from 'motion/react'
-import { Copy, ExternalLink, KeyRound, Loader2, LogOut, Plus, Save, Settings2, Shield, Undo2, Users } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Copy, ExternalLink, Handshake, History, KeyRound, Loader2, LogOut, Plus, Save, Settings2, Shield, Trash2, Trophy, Undo2, Users } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { AppHeader, Logo } from '@/components/layout/AppHeader'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/input'
+import { Modal } from '@/components/ui/modal'
 import { isDraftError } from '@/domain/errors'
+import { currentSession } from '@/domain/history'
 import type { SetupInput } from '@/domain/setup'
-import type { RosterMember, SessionStatus } from '@/domain/types'
+import type { MatchResult, RosterMember, SessionStatus } from '@/domain/types'
 import { PlayerSection } from '@/features/setup/PlayerSection'
 import { SetupForm } from '@/features/setup/SetupForm'
 import { clearAdminKey, getAdminKey, saveCaptainTokens, setAdminKey } from '@/lib/credentials'
 import { copyText, readTokenFromHash } from '@/lib/links'
-import { formatCountdown, formatDateTime } from '@/lib/time'
+import { formatCountdown, formatDateTime, formatMatchDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { devTools, draftService, type SessionSummary } from '@/services'
 import { emptySetup } from '@/services/mock/seed'
@@ -142,13 +144,37 @@ function AdminDashboard({ adminKey, onLogout }: { adminKey: string; onLogout: ()
   const [draft, setDraft] = useState<RosterMember[]>([])
   const [saving, setSaving] = useState(false)
 
+  const [toDelete, setToDelete] = useState<SessionSummary | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+
+  const reloadSessions = useCallback(() => draftService.listSessions(adminKey).then(setSessions), [adminKey])
   useEffect(() => {
-    void draftService.listSessions(adminKey).then(setSessions)
+    void reloadSessions()
     void draftService.getRoster(adminKey).then((r) => {
       setRoster(r)
       setDraft(r)
     })
-  }, [adminKey])
+  }, [adminKey, reloadSessions])
+
+  /** Thao tác trên một phiên trong danh sách (kết quả / xóa) rồi tải lại danh sách. */
+  const act = async (key: string, fn: () => Promise<void>, ok: string) => {
+    setBusy(key)
+    try {
+      await fn()
+      toast.success(ok)
+    } catch (e) {
+      toast.error(isDraftError(e) ? e.message : 'Có lỗi xảy ra', isDraftError(e) ? undefined : (e as Error).message)
+    } finally {
+      setBusy(null)
+      await reloadSessions().catch(() => {})
+    }
+  }
+  const setResult = (s: SessionSummary, r: MatchResult | null) =>
+    act(`result:${s.code}`, () => draftService.setMatchResult(s.code, adminKey, r), r ? 'Đã lưu kết quả' : 'Đã xóa kết quả')
+  const remove = async (s: SessionSummary) => {
+    await act(`delete:${s.code}`, () => draftService.deleteSession(adminKey, s.code), `Đã xóa "${s.matchName}"`)
+    setToDelete(null)
+  }
 
   const dirty = roster !== null && JSON.stringify(roster) !== JSON.stringify(draft)
   const saveRoster = async () => {
@@ -164,7 +190,9 @@ function AdminDashboard({ adminKey, onLogout }: { adminKey: string; onLogout: ()
     }
   }
 
-  const live = sessions?.filter((s) => s.status !== 'EXPIRED') ?? []
+  const live = sessions?.filter((s) => s.status !== 'EXPIRED' && s.status !== 'COMPLETED') ?? []
+  const done = sessions?.filter((s) => s.status === 'COMPLETED') ?? []
+  const shownAtHome = sessions ? currentSession(sessions, Date.now())?.code : undefined
 
   return (
     <div className="min-h-screen">
@@ -179,31 +207,73 @@ function AdminDashboard({ adminKey, onLogout }: { adminKey: string; onLogout: ()
         </div>
 
         <section className="panel p-4">
-          <h2 className="mb-1 flex items-center gap-2 font-display text-base font-bold uppercase tracking-wider"><Settings2 className="size-4 text-gold" /> Phiên chia đội</h2>
-          <p className="mb-3 text-xs text-muted">Trang chủ <code className="text-fg">/</code> luôn hiển thị phiên mới nhất còn hạn ở chế độ <b>chỉ xem</b>.</p>
+          <h2 className="mb-1 flex items-center gap-2 font-display text-base font-bold uppercase tracking-wider"><Settings2 className="size-4 text-gold" /> Phiên đang diễn ra</h2>
+          <p className="mb-3 text-xs text-muted">
+            Trang chủ <code className="text-fg">/</code> (chỉ xem) hiện phiên đang diễn ra mới nhất. Khi không có phiên nào đang diễn ra, trang chủ hiện trận gần nhất kèm lịch sử và % thắng.
+          </p>
           {sessions === null ? (
             <Loader2 className="size-5 animate-spin text-gold" />
           ) : live.length === 0 ? (
-            <p className="rounded-xl bg-white/[0.03] py-6 text-center text-sm text-muted">Chưa có phiên nào còn hạn.</p>
+            <p className="rounded-xl bg-white/[0.03] py-6 text-center text-sm text-muted">Không có phiên nào đang diễn ra.</p>
           ) : (
             <ul className="flex flex-col gap-1.5">
-              {live.map((s, i) => (
+              {live.map((s) => (
                 <li key={s.code} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg-elev px-3 py-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-sm font-semibold">{s.matchName}</span>
                       <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold', STATUS_STYLE[s.status][1])}>{STATUS_STYLE[s.status][0]}</span>
-                      {i === 0 && <span className="rounded bg-gold/15 px-1.5 py-0.5 text-[10px] font-semibold text-gold">Đang hiện ở /</span>}
+                      {s.code === shownAtHome && <HomeTag />}
                     </div>
                     <div className="text-[11px] text-muted">{s.code} · {s.playerCount} người · tạo {formatDateTime(s.createdAt)} · còn {formatCountdown(s.expiresAt - Date.now())}</div>
                   </div>
                   <Button size="sm" variant="ghost" onClick={() => window.open(`/s/${s.code}`, '_blank')}><ExternalLink className="size-3.5" /> Xem</Button>
                   <Button size="sm" onClick={() => navigate(`/admin/s/${s.code}`)}>Quản lý</Button>
+                  <Button size="icon" variant="ghost" aria-label={`Xóa phiên ${s.matchName}`} onClick={() => setToDelete(s)}><Trash2 className="size-4" /></Button>
                 </li>
               ))}
             </ul>
           )}
         </section>
+
+        <section className="panel p-4">
+          <h2 className="mb-1 flex items-center gap-2 font-display text-base font-bold uppercase tracking-wider"><History className="size-4 text-gold" /> Lịch sử trận</h2>
+          <p className="mb-3 text-xs text-muted">Trận đã chia đội xong được giữ lại (không hết hạn) tới khi bạn xóa. Đá xong thì chọn đội thắng để tính % thắng.</p>
+          {sessions === null ? (
+            <Loader2 className="size-5 animate-spin text-gold" />
+          ) : done.length === 0 ? (
+            <p className="rounded-xl bg-white/[0.03] py-6 text-center text-sm text-muted">Chưa có trận nào chia đội xong.</p>
+          ) : (
+            <ul className="flex flex-col gap-1.5">
+              {done.map((s) => (
+                <li key={s.code} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg-elev px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-semibold">{s.matchName}</span>
+                      {s.code === shownAtHome && <HomeTag />}
+                    </div>
+                    <div className="text-[11px] text-muted">{formatMatchDate(s.createdAt).full} · {s.code} · {s.playerCount} người</div>
+                  </div>
+                  <ResultPicker summary={s} busy={busy === `result:${s.code}`} onPick={(r) => void setResult(s, r)} />
+                  <Button size="sm" variant="ghost" onClick={() => window.open(`/m/${s.code}`, '_blank')}><ExternalLink className="size-3.5" /> Xem</Button>
+                  <Button size="sm" onClick={() => navigate(`/admin/s/${s.code}`)}>Mở</Button>
+                  <Button size="icon" variant="ghost" aria-label={`Xóa trận ${s.matchName}`} onClick={() => setToDelete(s)}><Trash2 className="size-4" /></Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <Modal open={!!toDelete} onClose={() => setToDelete(null)} title={toDelete?.status === 'COMPLETED' ? 'Xóa trận khỏi lịch sử?' : 'Xóa phiên chia đội?'}>
+          <p className="text-sm text-muted">
+            <b className="text-fg">{toDelete?.matchName}</b> ({toDelete?.code}) sẽ bị xóa vĩnh viễn, gồm đội hình, lượt pick và bình luận.
+            {toDelete?.status === 'COMPLETED' ? ' % thắng của mọi người được tính lại không có trận này.' : ' Link đội trưởng của phiên này sẽ không dùng được nữa.'}
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setToDelete(null)}>Hủy</Button>
+            <Button variant="danger" loading={!!toDelete && busy === `delete:${toDelete.code}`} onClick={() => toDelete && void remove(toDelete)}><Trash2 className="size-4" /> Xóa</Button>
+          </div>
+        </Modal>
 
         <section className="panel p-4">
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -231,6 +301,43 @@ function AdminDashboard({ adminKey, onLogout }: { adminKey: string; onLogout: ()
 
         <AdminLinkCard adminKey={adminKey} />
       </div>
+    </div>
+  )
+}
+
+const HomeTag = () => <span className="rounded bg-gold/15 px-1.5 py-0.5 text-[10px] font-semibold text-gold">Đang hiện ở /</span>
+
+/** Chọn nhanh kết quả trận trong danh sách (BR-MR). Bấm lại lựa chọn đang chọn để xóa kết quả. */
+function ResultPicker({ summary, busy, onPick }: { summary: SessionSummary; busy: boolean; onPick: (r: MatchResult | null) => void }) {
+  const opts: { value: MatchResult; icon: typeof Trophy }[] = [
+    { value: 'HOME', icon: Trophy },
+    { value: 'DRAW', icon: Handshake },
+    { value: 'AWAY', icon: Trophy },
+  ]
+  return (
+    <div className="flex items-center gap-1" role="group" aria-label="Kết quả trận">
+      {!summary.matchResult && <span className="mr-1 text-[11px] text-amber-300">Chưa có KQ</span>}
+      {busy ? (
+        <Loader2 className="size-4 animate-spin text-gold" />
+      ) : (
+        opts.map((o) => {
+          const active = summary.matchResult === o.value
+          const team = o.value === 'DRAW' ? null : summary.teams[o.value]
+          return (
+            <button
+              key={o.value}
+              onClick={() => onPick(active ? null : o.value)}
+              title={active ? 'Bấm lại để xóa kết quả' : team ? `${team.name} thắng` : 'Hòa'}
+              aria-pressed={active}
+              className={cn('inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition', active ? 'border-transparent text-[#0b0f17]' : 'border-line-strong bg-white/5 hover:bg-white/10')}
+              style={active ? { background: team?.color ?? '#e5e7eb' } : team ? { color: team.color } : undefined}
+            >
+              <o.icon className="size-3.5" />
+              <span className="max-w-[5rem] truncate">{team ? team.name : 'Hòa'}</span>
+            </button>
+          )
+        })
+      )}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 # Business Rules — Football Draft Sân 7
 
-> Phiên bản: 0.3 · Cập nhật: 2026-12-17 (v0.3: chế độ pick không theo vị trí, danh sách 50/50, bình luận — mục 8b, 8c, 11b; v0.2: Danh sách đội, mã Admin chung, `/` chỉ xem)
+> Phiên bản: 0.4 · Cập nhật: 2026-12-17 (v0.4: kết quả trận, lịch sử trận, % thắng, giữ trận đã xong — mục 10b, 10c, BR-LC-07; v0.3: chế độ pick không theo vị trí, danh sách 50/50, bình luận — mục 8b, 8c, 11b; v0.2: Danh sách đội, mã Admin chung, `/` chỉ xem)
 >
 > Mỗi quy tắc có mã định danh (`BR-xx-nn`) để truy vết sang code, test và tài liệu khác.
 > Cột **Nguồn** cho biết quy tắc đến từ đâu:
@@ -14,7 +14,7 @@
 
 | Thuật ngữ | Ý nghĩa |
 |---|---|
-| Phiên (Session) | Một lần chia đội, có mã phiên (`code`) và thời hạn 48 giờ. |
+| Phiên (Session) | Một lần chia đội, có mã phiên (`code`) và thời hạn 48 giờ. Phiên đã chia đội xong gọi là **trận**, được giữ làm lịch sử (BR-LC-07). |
 | Đội 1 / Đội 2 (`HOME` / `AWAY`) | Hai đội được Admin cấu hình ở bước Setup (tên, màu, đội trưởng). |
 | Đội A / Đội B | **Thứ tự pick**: A = đội thắng tung đồng xu (pick trước), B = đội còn lại. A có thể là Đội 1 hoặc Đội 2. |
 | Lượt (Turn) | Một lần pick của một đội. Đánh số `turnNo` = 1, 2, 3… |
@@ -29,10 +29,10 @@
 | Mã | Quy tắc | Nguồn |
 |---|---|---|
 | BR-RL-01 | Có 3 vai trò: Admin, Captain (mỗi đội 1), Spectator. | Spec |
-| BR-RL-02 | Quyền xác định theo đường dẫn: **`/`** luôn là chế độ **chỉ xem** phiên mới nhất còn hạn (kể cả với Admin); **`/s/{code}`** để xem, kèm `#k={token đội trưởng}` thì được pick; **`/admin`** yêu cầu **mã Admin**. Token sai thì là người xem. | Spec (v0.2) |
+| BR-RL-02 | Quyền xác định theo đường dẫn: **`/`** luôn là chế độ **chỉ xem** (kể cả với Admin), nội dung theo BR-HS-01; **`/m/{code}`** xem chi tiết một trận đã qua; **`/s/{code}`** để xem, kèm `#k={token đội trưởng}` thì được pick; **`/admin`** yêu cầu **mã Admin**. Token sai thì là người xem. | Spec (v0.2), sửa đổi v0.4 |
 | BR-RL-03 | Spectator chỉ đọc dữ liệu phiên: xem đội hình, dự bị, lịch sử pick, đồng hồ. **Ngoại lệ duy nhất (v0.3): được gửi bình luận** (BR-CM). Không thao tác nào khác. | Spec, sửa đổi 17/12/2026 |
 | BR-RL-04 | Captain chỉ có một thao tác là pick, và chỉ khi đến lượt đội mình. Không sửa hay hủy được pick đã xác nhận. | Spec |
-| BR-RL-05 | Admin quản lý danh sách đội; tạo phiên, sửa thiết lập, tung đồng xu, bắt đầu, reset, kết thúc phiên, xử lý ngoại lệ và chia sẻ link. Admin **không pick thay** đội trưởng (xem BR-OPEN-08). | Spec / Giả định |
+| BR-RL-05 | Admin quản lý danh sách đội; tạo phiên, sửa thiết lập, tung đồng xu, bắt đầu, reset, kết thúc phiên, xử lý ngoại lệ, chia sẻ link, **cập nhật kết quả trận và xóa trận** (v0.4). Admin **không pick thay** đội trưởng (xem BR-OPEN-08). | Spec / Giả định |
 | BR-RL-06 | Token đội trưởng có thể được Admin **tạo lại** (link cũ mất hiệu lực ngay), dùng khi link bị lộ hoặc thất lạc. | Đề xuất |
 | BR-RL-07 | Một người có thể vừa là Admin vừa là đội trưởng. Khi đó người này dùng trang `/admin` để điều phối và link đội trưởng để pick. | Giả định |
 | BR-RL-08 | **Một mã Admin chung cho cả CLB** (không có link Admin riêng cho từng phiên). Vào bằng cách nhập mã tại `/admin` hoặc dùng link có sẵn `/admin#k={mã}`. Thiết bị đã đăng nhập sẽ nhớ mã cho đến khi đăng xuất. | Spec (v0.2) |
@@ -155,7 +155,32 @@
 | BR-LC-03 | Đồng hồ đếm ngược dùng **giờ server** (client bù lệch giờ khi nhận dữ liệu). Kiểm tra hết hạn luôn thực hiện ở server. | Spec |
 | BR-LC-04 | `CREATED`: Admin sửa thiết lập. `WAITING`: thiết lập bị khóa, chờ tung đồng xu. Admin được quay lại `CREATED` **chỉ khi chưa tung đồng xu**. | Giả định / Đề xuất |
 | BR-LC-05 | Reset (từ `DRAFTING` hoặc `COMPLETED`): xóa toàn bộ lượt pick và về `WAITING`, **giữ kết quả tung đồng xu**, không gia hạn phiên. → **BR-OPEN-05** | Đề xuất |
-| BR-LC-06 | Sau khi hết hạn: link không còn truy cập được dữ liệu. Phiên hết hạn quá 1 giờ thì bị **xóa vật lý** bởi job dọn dẹp. | Spec |
+| BR-LC-06 | Phiên **chưa chia đội xong** mà hết hạn: link không còn truy cập được dữ liệu; hết hạn quá 1 giờ thì bị **xóa vật lý** bởi job dọn dẹp. | Spec, sửa đổi 17/12/2026 (BR-LC-07) |
+| BR-LC-07 | **(v0.4, sửa đổi BR-LC-06 theo yêu cầu 17/12/2026)** Phiên **đã chia đội xong** (`COMPLETED`) được **giữ nguyên toàn bộ** (đội hình, lượt pick, kết quả 50/50, bình luận) làm lịch sử, **không hết hạn, không bị dọn**, cho tới khi Admin xóa (BR-HS-04). Sau 48 giờ: link đội trưởng hết tác dụng (thành người xem), không reset / bình luận thêm được nữa; Admin vẫn cập nhật được kết quả trận. | Spec (v0.4) |
+
+## 10b. Kết quả trận (BR-MR) — xác nhận 17/12/2026
+
+| Mã | Quy tắc | Nguồn |
+|---|---|---|
+| BR-MR-01 | Sau khi đá, Admin cập nhật **đội nào thắng** hoặc **hòa**. **Không ghi tỉ số.** | Spec (v0.4) |
+| BR-MR-02 | Chỉ cập nhật được khi phiên đã chia đội xong (`COMPLETED`). Sai thì `INVALID_STATE`. | Giả định |
+| BR-MR-03 | Admin **đổi** hoặc **xóa** kết quả bất cứ lúc nào, kể cả sau 48 giờ. Trận chưa có kết quả thì không tính vào thống kê. | Đề xuất |
+| BR-MR-04 | **Reset** một trận đã có kết quả thì kết quả bị xóa theo, vì đội hình thay đổi. | Đề xuất |
+
+## 10c. Lịch sử trận & hiệu suất chiến thắng (BR-HS, BR-ST) — xác nhận 17/12/2026
+
+> Bối cảnh: CLB đá mỗi **tối thứ 4** hằng tuần. Mỗi tuần Admin tạo một phiên chia đội mới.
+
+| Mã | Quy tắc | Nguồn |
+|---|---|---|
+| BR-HS-01 | Trang **`/`**: nếu có phiên **đang diễn ra** (`CREATED` / `WAITING` / `DRAFTING`, còn hạn) thì **chỉ hiện phiên đó** (mới nhất), **không** hiện lịch sử. Nếu không có, trang hiện **trận đã xong gần nhất** (giống màn kết quả hiện tại), bên dưới là **các trận trước** và **bảng % thắng**. | Spec (v0.4) |
+| BR-HS-02 | Danh sách các trận trước: mới nhất ở trên, mỗi dòng có ngày, tên trận, hai đội và kết quả. Bấm vào để xem **chi tiết** (`/m/{code}`). | Spec (v0.4) |
+| BR-HS-03 | Trang chi tiết trận chỉ có **kết quả và đội hình hai đội** (chính thức + dự bị). **Không** có lịch sử pick, không có bình luận. | Spec (v0.4) |
+| BR-HS-04 | Admin **xóa** được từng trận / phiên (trong trang Admin, có hỏi xác nhận). Dữ liệu bị xóa hẳn: đội hình, lượt pick, bình luận. Thống kê tự tính lại. | Spec (v0.4) |
+| BR-ST-01 | **% thắng = số trận thắng ÷ số trận đã đá.** Trận hòa tính là đã đá nhưng không tính là thắng. Ví dụ: 10 trận, 6 thắng, 1 hòa, 3 thua → 60%. | Spec (v0.4) |
+| BR-ST-02 | "Đã đá" là có tên trong một đội của trận **đã có kết quả**: đội trưởng, được pick (cả dự bị) hoặc vào đội nhờ 50/50. Người không được chọn thì không tính. | Giả định |
+| BR-ST-03 | Chỉ tính **thành viên trong danh sách đội** (theo ID thành viên, đổi tên vẫn giữ thống kê). **Khách mời** vẫn hiện trong chi tiết trận nhưng không có trong bảng %. Thành viên bị xóa khỏi danh sách đội thì không còn trong bảng. | Spec (v0.4) |
+| BR-ST-04 | Bảng xếp theo % thắng giảm dần; bằng nhau thì người đá nhiều hơn đứng trước, rồi theo tên. | Đề xuất |
 
 ## 11. Bảo mật & kỹ thuật (BR-SEC, BR-TECH)
 
@@ -179,7 +204,8 @@
 | BR-CM-02 | Chỉ cần **nhập tên** (1–30 ký tự), không đăng nhập. Nội dung 1–300 ký tự. Trình duyệt nhớ tên cho lần sau. | Spec (v0.3) |
 | BR-CM-03 | Nhãn **Admin** / **Đội trưởng {đội}** do server gắn dựa trên mã/token lúc gửi — người xem không giả được nhãn này. Tên tự nhập thì không được xác minh. | Đề xuất |
 | BR-CM-04 | Chống spam: cùng một người (IP + tên) gửi cách nhau ≥ 2 giây và ≤ 15 bình luận/phút; mỗi IP ≤ 40 bình luận/phút; mỗi phiên tối đa 1.000 bình luận. Vượt giới hạn → lỗi `RATE_LIMITED`. | Đề xuất |
-| BR-CM-05 | Chỉ **Admin xóa** được bình luận. Bình luận bị xóa cùng phiên khi phiên hết hạn và được dọn dẹp (BR-LC-03). | Đề xuất |
+| BR-CM-05 | Chỉ **Admin xóa** được bình luận. Bình luận bị xóa cùng phiên khi phiên bị dọn (BR-LC-06) hoặc khi Admin xóa trận (BR-HS-04). | Đề xuất |
+| BR-CM-06 | **(v0.4)** Bình luận chỉ gửi được trong 48 giờ đầu của phiên. Trận đã xong vẫn **đọc** được bình luận sau đó. Khi hết 48 giờ, server bỏ dữ liệu chống spam (hash IP) của các bình luận đó. | Đề xuất |
 
 ## 12. Vấn đề mở cần xác nhận
 
@@ -227,8 +253,8 @@ Spec không có giới hạn thời gian cho mỗi lượt. Các phương án:
 | Admin được pick thay khi đội trưởng offline quá N phút | Cần xác nhận |
 | Timer mỗi lượt (ví dụ 60 giây), hết giờ thì chờ Admin | Thêm áp lực kiểu LoL; không tự động pick |
 
-### BR-OPEN-09 — Xem kết quả sau khi hết hạn
-Spec: hết 48 giờ thì không xem được nữa. **Đề xuất:** giữ đúng spec. Người dùng lưu kết quả bằng **Xuất ảnh** hoặc **Sao chép danh sách** trước khi hết hạn. Đồng hồ chuyển đỏ khi còn dưới 1 giờ.
+### BR-OPEN-09 — Xem kết quả sau khi hết hạn — ✅ đã quyết định 17/12/2026
+Đã chốt theo **BR-LC-07**: trận đã chia đội xong được giữ làm lịch sử tới khi Admin xóa. Nội dung cũ để tham khảo: ~~Spec: hết 48 giờ thì không xem được nữa. **Đề xuất:** giữ đúng spec. Người dùng lưu kết quả bằng **Xuất ảnh** hoặc **Sao chép danh sách** trước khi hết hạn. Đồng hồ chuyển đỏ khi còn dưới 1 giờ.~~
 
 ### BR-OPEN-10 — Ràng buộc sơ đồ Custom
 **Đề xuất:** đúng 1 GK, tổng 7. Cần xác nhận có cho phép sơ đồ không có FW hoặc không có DF hay không (hiện đang cho phép).

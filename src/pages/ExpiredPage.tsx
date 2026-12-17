@@ -20,8 +20,8 @@ export function ExpiredPage({ reason = 'expired' }: { reason?: 'expired' | 'not_
           </h1>
           <p className="text-sm text-muted">
             {reason === 'expired'
-              ? 'Mỗi phiên chỉ tồn tại 48 giờ kể từ khi tạo. Dữ liệu của phiên này không còn truy cập được.'
-              : 'Link không đúng, hoặc phiên đã hết hạn và được dọn dẹp khỏi hệ thống.'}
+              ? 'Phiên chưa chia đội xong trong 48 giờ kể từ khi tạo nên đã hết hạn. Dữ liệu của phiên này không còn truy cập được.'
+              : 'Link không đúng, phiên đã hết hạn và được dọn dẹp, hoặc trận đã bị Admin xóa.'}
           </p>
           {getAdminKey() ? (
             <Button variant="primary" size="lg" onClick={() => navigate('/admin/new')}><Plus className="size-5" /> Tạo phiên mới</Button>

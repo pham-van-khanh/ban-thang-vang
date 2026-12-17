@@ -12,8 +12,9 @@ import type { SupabaseClient, RealtimeChannel } from '@supabase/supabase-js'
 import type { BlockedResolution } from '@/domain/draftEngine'
 import { normalizeComment } from '@/domain/comments'
 import { DraftError, type DraftErrorCode, ERROR_MESSAGE } from '@/domain/errors'
+import type { MatchSummary, PlayerStat } from '@/domain/history'
 import type { SetupInput } from '@/domain/setup'
-import type { RosterMember, SessionComment, Side, Viewer } from '@/domain/types'
+import type { MatchResult, RosterMember, SessionComment, Side, Viewer } from '@/domain/types'
 import { uuid } from '@/lib/crypto'
 import type { CreateSessionResult, DraftService, PickRequest, PresenceState, SessionSummary, SessionView } from '../draftService'
 
@@ -69,9 +70,21 @@ export class SupabaseDraftService implements DraftService {
     return this.rpc<SessionSummary[]>('list_sessions', { p_key: adminKey })
   }
 
+  async deleteSession(adminKey: string, code: string) {
+    await this.rpc('delete_session', { p_code: code, p_token: adminKey })
+  }
+
   // ------------------------------------------------------------ Công khai
   getCurrentSessionCode() {
     return this.rpc<string | null>('get_current_session')
+  }
+
+  listMatches() {
+    return this.rpc<MatchSummary[]>('list_matches')
+  }
+
+  getPlayerStats() {
+    return this.rpc<PlayerStat[]>('get_player_stats')
   }
 
   async getSession(code: string, token?: string) {
@@ -79,6 +92,8 @@ export class SupabaseDraftService implements DraftService {
     // Server chưa chạy migration v0.3 → thiếu trường mới; điền mặc định để UI không vỡ.
     view.snapshot.positionMode ??= 'FOLLOW'
     view.snapshot.lottery ??= []
+    view.snapshot.matchResult ??= null // trước v0.4
+    view.snapshot.resultAt ??= null
     this.ids.set(view.snapshot.code, view.snapshot.id)
     return view
   }
@@ -122,6 +137,10 @@ export class SupabaseDraftService implements DraftService {
 
   async resolveBlocked(code: string, token: string, resolution: BlockedResolution, expectedTurnNo: number) {
     await this.rpc('resolve_blocked', { p_code: code, p_token: token, p_resolution: resolution, p_expected_turn_no: expectedTurnNo })
+  }
+
+  async setMatchResult(code: string, token: string, result: MatchResult | null) {
+    await this.rpc('set_match_result', { p_code: code, p_token: token, p_result: result })
   }
 
   // ------------------------------------------------------------ Đội trưởng

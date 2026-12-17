@@ -9,6 +9,12 @@
 > - `start_draft` quay 50/50 bằng `gen_random_bytes`; `make_pick` / `resolve_blocked` hiểu chế độ FREE.
 > - Bảng `session_comments` (RLS deny-all, chỉ lưu hash của IP để giới hạn tốc độ) + RPC `list_comments`, `post_comment`, `delete_comment` + trigger realtime `comments:{session_id}`.
 
+> **v0.4 (17/12/2026)** — migration `20261217000002_match_results_history.sql`:
+> - `draft_sessions.match_result` (`HOME` | `AWAY` | `DRAW` | null) + `result_at`; ràng buộc: chỉ có khi `COMPLETED`, đi cặp với `result_at`.
+> - `purge_expired` chỉ xóa phiên **chưa xong**; phiên COMPLETED giữ tới khi Admin xóa (BR-LC-07). Bình luận của phiên quá 48h bị bỏ `rate_key` / `ip_key` (2 cột này thành nullable).
+> - Helper `app.find_viewable` (còn hạn hoặc COMPLETED) dùng cho `get_session`, `list_comments`. `get_session` chỉ nhận token đội trưởng khi còn hạn.
+> - RPC mới: `set_match_result`, `delete_session`, `list_matches`, `get_player_stats` (gom theo `players.roster_member_id`, khách không tính). `reset_draft` xóa cả kết quả trận. `list_sessions` trả thêm `completedAt`, `matchResult`, `teams`.
+
 ## 1. ERD
 
 ```mermaid

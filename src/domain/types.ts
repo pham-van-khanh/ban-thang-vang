@@ -103,6 +103,9 @@ export interface CoinFlip {
 
 export type CompletedReason = 'ALL_PICKED' | 'ADMIN_ENDED'
 
+/** Kết quả trận (BR-MR) — chỉ ghi đội thắng hoặc hòa, không ghi tỉ số. */
+export type MatchResult = Side | 'DRAW'
+
 /** Toàn bộ trạng thái công khai của một phiên Draft (không chứa token). */
 export interface DraftSnapshot {
   id: string
@@ -123,6 +126,9 @@ export interface DraftSnapshot {
   freePositionTurnNo: number | null
   completedReason: CompletedReason | null
   completedAt: number | null
+  /** Admin cập nhật sau khi đá xong (BR-MR). null = chưa có kết quả. */
+  matchResult: MatchResult | null
+  resultAt: number | null
   /** Tăng mỗi lần trạng thái thay đổi — dùng cho optimistic concurrency & realtime. */
   version: number
 }

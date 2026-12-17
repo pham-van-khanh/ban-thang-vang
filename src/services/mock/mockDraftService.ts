@@ -14,8 +14,9 @@
 import { COMMENT_LIMITS, normalizeComment } from '@/domain/comments'
 import { applyPick, availablePlayers, beginDraft, getTurnState, resolveBlockedTurn, SESSION_TTL_MS, type BlockedResolution } from '@/domain/draftEngine'
 import { DraftError } from '@/domain/errors'
+import { computePlayerStats, currentSession, isViewable, listMatches, recordResult } from '@/domain/history'
 import { validateSetup, type SetupInput } from '@/domain/setup'
-import type { DraftSnapshot, RosterMember, SessionComment, Side, Viewer } from '@/domain/types'
+import type { DraftSnapshot, MatchResult, RosterMember, SessionComment, Side, Viewer } from '@/domain/types'
 import { fairCoin, randomToken, secureRandom, sessionCode, sha256Hex, uuid } from '@/lib/crypto'
 import { sleep } from '@/lib/utils'
 import type { CreateSessionResult, DevTools, DraftService, PickRequest, PresenceState, SessionSummary, SessionView } from '../draftService'
@@ -25,7 +26,7 @@ const DB_KEY = 'fd-mock-db:v2'
 const LOCK_NAME = 'fd-mock-db-lock'
 const RT_CHANNEL = 'fd-mock-realtime'
 const PRESENCE_CHANNEL = 'fd-mock-presence'
-/** Giả lập cron dọn dẹp: xóa hẳn phiên đã hết hạn quá 1 giờ. */
+/** Giả lập cron dọn dẹp: xóa hẳn phiên CHƯA XONG đã hết hạn quá 1 giờ (phiên đã xong giữ làm lịch sử — BR-LC-07). */
 const PURGE_AFTER_MS = 60 * 60 * 1000
 
 interface AccessRow {
@@ -63,6 +64,8 @@ function loadDb(): MockDb {
         for (const row of Object.values(db.sessions)) {
           row.snapshot.positionMode ??= 'FOLLOW'
           row.snapshot.lottery ??= []
+          row.snapshot.matchResult ??= null // trước v0.4
+          row.snapshot.resultAt ??= null
         }
         return db
       }
@@ -80,7 +83,7 @@ function saveDb(db: MockDb) {
 function purgeExpired(db: MockDb): boolean {
   let changed = false
   for (const [code, row] of Object.entries(db.sessions)) {
-    if (row.snapshot.expiresAt + PURGE_AFTER_MS < now()) {
+    if (row.snapshot.status !== 'COMPLETED' && row.snapshot.expiresAt + PURGE_AFTER_MS < now()) {
       delete db.sessions[code]
       changed = true
     }
@@ -121,16 +124,22 @@ async function resolveViewer(db: MockDb, row: SessionRow, token?: string): Promi
   if (!token) return { role: 'SPECTATOR', side: null }
   const h = await sha256Hex(token)
   if (db.club.adminHash && h === db.club.adminHash) return { role: 'ADMIN', side: null }
+  // Link đội trưởng hết tác dụng sau 48h, kể cả khi phiên được giữ làm lịch sử (BR-LC-07).
+  if (now() >= row.snapshot.expiresAt) return { role: 'SPECTATOR', side: null }
   if (h === row.access.HOME) return { role: 'CAPTAIN', side: 'HOME' }
   if (h === row.access.AWAY) return { role: 'CAPTAIN', side: 'AWAY' }
   // Token sai → coi như người xem (không lộ thông tin token có tồn tại hay không).
   return { role: 'SPECTATOR', side: null }
 }
 
-function getRow(db: MockDb, code: string): SessionRow {
+/**
+ * `archived`: cho phép phiên đã chia đội xong nhưng quá 48h (lịch sử — BR-LC-07).
+ * Mặc định (mọi thao tác pick / điều phối) vẫn chặn sau 48h.
+ */
+function getRow(db: MockDb, code: string, archived = false): SessionRow {
   const row = db.sessions[code.toUpperCase()]
   if (!row) throw new DraftError('NOT_FOUND')
-  if (now() >= row.snapshot.expiresAt) throw new DraftError('SESSION_EXPIRED')
+  if (archived ? !isViewable(row.snapshot, now()) : now() >= row.snapshot.expiresAt) throw new DraftError('SESSION_EXPIRED')
   return row
 }
 
@@ -140,11 +149,12 @@ async function mutate(
   token: string,
   allow: (v: Viewer) => boolean,
   fn: (s: DraftSnapshot, viewer: Viewer, row: SessionRow) => DraftSnapshot | Promise<DraftSnapshot>,
+  archived = false,
 ): Promise<DraftSnapshot> {
   await latency()
   return withLock(async () => {
     const db = loadDb()
-    const row = getRow(db, code)
+    const row = getRow(db, code, archived)
     const viewer = await resolveViewer(db, row, token)
     if (!allow(viewer)) throw new DraftError('FORBIDDEN')
     const next = await fn(row.snapshot, viewer, row)
@@ -202,17 +212,46 @@ export class MockDraftService implements DraftService {
     const db = loadDb()
     await requireAdmin(db, adminKey)
     return Object.values(db.sessions)
-      .map(({ snapshot: s }) => ({ code: s.code, matchName: s.matchName, status: now() >= s.expiresAt ? 'EXPIRED' as const : s.status, createdAt: s.createdAt, expiresAt: s.expiresAt, playerCount: s.players.length }))
+      .map(({ snapshot: s }) => ({
+        code: s.code,
+        matchName: s.matchName,
+        status: isViewable(s, now()) ? s.status : ('EXPIRED' as const),
+        createdAt: s.createdAt,
+        expiresAt: s.expiresAt,
+        completedAt: s.completedAt,
+        matchResult: s.matchResult,
+        teams: { HOME: { name: s.teams.HOME.name, color: s.teams.HOME.color }, AWAY: { name: s.teams.AWAY.name, color: s.teams.AWAY.color } },
+        playerCount: s.players.length,
+      }))
       .sort((a, b) => b.createdAt - a.createdAt)
+  }
+
+  async deleteSession(adminKey: string, code: string) {
+    await latency()
+    await withLock(async () => {
+      const db = loadDb()
+      await requireAdmin(db, adminKey)
+      const key = code.toUpperCase()
+      if (!db.sessions[key]) throw new DraftError('NOT_FOUND')
+      delete db.sessions[key]
+      saveDb(db)
+    })
   }
 
   async getCurrentSessionCode() {
     await sleep(60 + Math.random() * 120)
-    const live = Object.values(loadDb().sessions)
-      .map((r) => r.snapshot)
-      .filter((s) => now() < s.expiresAt)
-      .sort((a, b) => b.createdAt - a.createdAt)
-    return live[0]?.code ?? null
+    return currentSession(Object.values(loadDb().sessions).map((r) => r.snapshot), now())?.code ?? null
+  }
+
+  async listMatches() {
+    await sleep(60 + Math.random() * 120)
+    return listMatches(Object.values(loadDb().sessions).map((r) => r.snapshot))
+  }
+
+  async getPlayerStats() {
+    await sleep(60 + Math.random() * 120)
+    const db = loadDb()
+    return computePlayerStats(Object.values(db.sessions).map((r) => r.snapshot), db.club.roster)
   }
 
   async createSession(adminKey: string, input: SetupInput): Promise<CreateSessionResult> {
@@ -243,6 +282,8 @@ export class MockDraftService implements DraftService {
         freePositionTurnNo: null,
         completedReason: null,
         completedAt: null,
+        matchResult: null,
+        resultAt: null,
         version: 1,
       }
       db.sessions[code] = {
@@ -262,7 +303,7 @@ export class MockDraftService implements DraftService {
     await sleep(60 + Math.random() * 120)
     const db = loadDb()
     if (purgeExpired(db)) saveDb(db)
-    const row = getRow(db, code)
+    const row = getRow(db, code, true)
     return { snapshot: row.snapshot, viewer: await resolveViewer(db, row, token), serverNow: now() }
   }
 
@@ -329,7 +370,7 @@ export class MockDraftService implements DraftService {
       if (s.status !== 'DRAFTING' && s.status !== 'COMPLETED') throw new DraftError('INVALID_STATE')
       // Đề xuất BR-LC-05: reset xóa toàn bộ lượt pick, GIỮ kết quả tung đồng xu, quay về WAITING.
       // BR-FF-05: kết quả 50/50 cũng bị xóa, bắt đầu lại sẽ quay lại.
-      return bump(s, { status: 'WAITING', turns: [], lottery: [], freePositionTurnNo: null, completedAt: null, completedReason: null })
+      return bump(s, { status: 'WAITING', turns: [], lottery: [], freePositionTurnNo: null, completedAt: null, completedReason: null, matchResult: null, resultAt: null })
     })
   }
 
@@ -344,6 +385,10 @@ export class MockDraftService implements DraftService {
     await mutate(code, token, isAdmin, (s) => resolveBlockedTurn(s, resolution, expectedTurnNo, now()))
   }
 
+  async setMatchResult(code: string, token: string, result: MatchResult | null) {
+    await mutate(code, token, isAdmin, (s) => recordResult(s, result, now()), true)
+  }
+
   async makePick(code: string, token: string, req: PickRequest) {
     await mutate(
       code,
@@ -355,7 +400,7 @@ export class MockDraftService implements DraftService {
 
   async listComments(code: string) {
     await sleep(40 + Math.random() * 80)
-    const row = getRow(loadDb(), code)
+    const row = getRow(loadDb(), code, true)
     return (row.comments ?? []).slice(-COMMENT_LIMITS.listMax)
   }
 
@@ -383,7 +428,7 @@ export class MockDraftService implements DraftService {
     await latency()
     await withLock(async () => {
       const db = loadDb()
-      const row = getRow(db, code)
+      const row = getRow(db, code, true)
       if ((await resolveViewer(db, row, token)).role !== 'ADMIN') throw new DraftError('FORBIDDEN')
       row.comments = (row.comments ?? []).filter((c) => c.id !== commentId)
       saveDb(db)

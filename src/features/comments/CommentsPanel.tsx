@@ -7,6 +7,7 @@ import type { DraftSnapshot, SessionComment, Viewer } from '@/domain/types'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useServerNow } from '@/hooks/useNow'
 import { formatTime } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { draftService } from '@/services'
@@ -69,6 +70,8 @@ export function CommentsPanel({
   const { comments, reload } = state ?? own
   const token = useSessionStore((s) => s.token)
   const isAdmin = viewer.role === 'ADMIN'
+  // Hết 48h: trận đã xong vẫn đọc được bình luận nhưng không gửi thêm (BR-CM-06)
+  const closed = useServerNow(30_000) >= snapshot.expiresAt
 
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '')
   const [editingName, setEditingName] = useState(() => !localStorage.getItem(NAME_KEY))
@@ -152,39 +155,43 @@ export function CommentsPanel({
         </ol>
       )}
 
-      <form onSubmit={send} className="flex flex-col gap-2 border-t border-line pt-2">
-        {editingName ? (
-          <Input value={name} maxLength={COMMENT_LIMITS.nameMax} onChange={(e) => setName(e.target.value)} placeholder="Tên của bạn" aria-label="Tên của bạn" className="h-9" />
-        ) : (
-          <div className="flex items-center gap-1 text-xs text-muted">
-            Bình luận với tên <b className="text-fg">{name}</b>
-            <button type="button" onClick={() => setEditingName(true)} className="inline-flex items-center gap-0.5 rounded px-1 hover:text-fg" aria-label="Đổi tên">
-              <Pencil className="size-3" /> đổi
-            </button>
+      {closed ? (
+        <p className="border-t border-line pt-2 text-center text-xs text-muted">Đã đóng bình luận (quá 48 giờ kể từ khi tạo phiên).</p>
+      ) : (
+        <form onSubmit={send} className="flex flex-col gap-2 border-t border-line pt-2">
+          {editingName ? (
+            <Input value={name} maxLength={COMMENT_LIMITS.nameMax} onChange={(e) => setName(e.target.value)} placeholder="Tên của bạn" aria-label="Tên của bạn" className="h-9" />
+          ) : (
+            <div className="flex items-center gap-1 text-xs text-muted">
+              Bình luận với tên <b className="text-fg">{name}</b>
+              <button type="button" onClick={() => setEditingName(true)} className="inline-flex items-center gap-0.5 rounded px-1 hover:text-fg" aria-label="Đổi tên">
+                <Pencil className="size-3" /> đổi
+              </button>
+            </div>
+          )}
+          <div className="flex items-end gap-2">
+            <textarea
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  void send()
+                }
+              }}
+              rows={1}
+              maxLength={COMMENT_LIMITS.bodyMax}
+              placeholder={name.trim() ? 'Viết bình luận… (Enter để gửi)' : 'Nhập tên ở trên rồi bình luận'}
+              aria-label="Nội dung bình luận"
+              className="max-h-28 min-h-9 w-full resize-y rounded-xl border border-line-strong bg-bg-elev px-3 py-2 text-sm placeholder:text-muted/70 focus:border-gold/60 focus:outline-none focus:ring-2 focus:ring-gold/20"
+            />
+            <Button type="submit" size="icon" variant="primary" loading={sending} disabled={!name.trim() || !body.trim()} aria-label="Gửi bình luận">
+              <Send className="size-4" />
+            </Button>
           </div>
-        )}
-        <div className="flex items-end gap-2">
-          <textarea
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                void send()
-              }
-            }}
-            rows={1}
-            maxLength={COMMENT_LIMITS.bodyMax}
-            placeholder={name.trim() ? 'Viết bình luận… (Enter để gửi)' : 'Nhập tên ở trên rồi bình luận'}
-            aria-label="Nội dung bình luận"
-            className="max-h-28 min-h-9 w-full resize-y rounded-xl border border-line-strong bg-bg-elev px-3 py-2 text-sm placeholder:text-muted/70 focus:border-gold/60 focus:outline-none focus:ring-2 focus:ring-gold/20"
-          />
-          <Button type="submit" size="icon" variant="primary" loading={sending} disabled={!name.trim() || !body.trim()} aria-label="Gửi bình luận">
-            <Send className="size-4" />
-          </Button>
-        </div>
-        {left < 50 && <span className="text-right text-[10px] text-muted">Còn {left} ký tự</span>}
-      </form>
+          {left < 50 && <span className="text-right text-[10px] text-muted">Còn {left} ký tự</span>}
+        </form>
+      )}
     </section>
   )
 }

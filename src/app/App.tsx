@@ -3,11 +3,12 @@ import { Toaster } from '@/components/ui/toaster'
 import { draftService } from '@/services'
 import { AdminNewSessionPage, AdminPage, AdminSessionPage } from '@/pages/AdminPages'
 import { ExpiredPage } from '@/pages/ExpiredPage'
-import { CurrentSessionPage, PublicSessionPage } from '@/pages/PublicPages'
+import { CurrentSessionPage, MatchDetailPage, PublicSessionPage } from '@/pages/PublicPages'
 
 /**
  * Phân quyền theo đường dẫn (BR-RL-02):
- *  - "/"              → phiên hiện tại, CHỈ XEM
+ *  - "/"              → phiên hiện tại, CHỈ XEM (+ lịch sử trận khi không có phiên đang diễn ra)
+ *  - "/m/:code"       → chi tiết một trận đã qua, CHỈ XEM
  *  - "/s/:code"       → xem; kèm "#k=token đội trưởng" thì pick được
  *  - "/admin/*"       → cần mã Admin
  */
@@ -17,6 +18,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<CurrentSessionPage />} />
         <Route path="/s/:code" element={<PublicSessionPage />} />
+        <Route path="/m/:code" element={<MatchDetailPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/admin/new" element={<AdminNewSessionPage />} />
         <Route path="/admin/s/:code" element={<AdminSessionPage />} />

@@ -44,6 +44,20 @@
 | TC-U-37 | FF-02, END-01 | U | Chỉ có người 50/50 ngoài đội trưởng | Hoàn thành ngay sau khi quay | ✅ |
 | TC-U-38 | FF-01 | U | Đội trưởng nằm trong 50/50; chỉ có người 50/50; số 50/50 lẻ (`setup.test.ts`) | Lỗi; hợp lệ; cảnh báo | ✅ |
 
+### 1c. v0.4 — kết quả trận, lịch sử, % thắng (`history.test.ts`)
+
+| ID | BR | Loại | Kịch bản | Kết quả mong đợi | Trạng thái |
+|---|---|---|---|---|---|
+| TC-U-40 | ST-01, ST-02 | U | 5 trận: HOME thắng ×3, hòa, AWAY thắng | Đội trưởng HOME 5 trận 3-1-1 = 60%; người vào đội nhờ 50/50 cũng được tính; người được pick tính theo đội của mình | ✅ |
+| TC-U-41 | ST-02, ST-03 | U | Có trận chưa có kết quả, phiên chưa xong, khách mời, thành viên đã bị xóa khỏi danh sách | Không tính các trường hợp này | ✅ |
+| TC-U-42 | ST-03 | U | Thành viên đổi tên; danh sách rỗng | Thống kê giữ theo ID, tên mới; không có trận → bảng rỗng | ✅ |
+| TC-U-43 | ST-04 | U | Xếp hạng khi % bằng nhau; 0 trận; 2/3 | Đá nhiều hơn đứng trước; 0%; "67%" | ✅ |
+| TC-U-44 | MR-01..03 | U | Ghi / đổi / xóa kết quả; ghi lại giá trị cũ | `version` tăng; không đổi thì không tăng version | ✅ |
+| TC-U-45 | MR-02 | U | Ghi kết quả khi đang pick; giá trị lạ | `INVALID_STATE`; `INVALID_INPUT` | ✅ |
+| TC-U-46 | LC-07 | U | Trận xong quá 48h; phiên chờ quá 48h | Trận xong vẫn xem được; phiên chưa xong thì không | ✅ |
+| TC-U-47 | HS-01 | U | "/" khi có / không có phiên đang diễn ra; phiên đang diễn ra cũ hơn trận đã xong | Ưu tiên phiên đang diễn ra; không có thì trận xong gần nhất; chỉ có phiên hết hạn → không có gì | ✅ |
+| TC-U-48 | HS-02 | U | Danh sách trận | Chỉ phiên COMPLETED, mới nhất trước | ✅ |
+
 ## 2. Domain — Setup (`src/domain/setup.test.ts`)
 
 | ID | BR | Kịch bản | Kết quả mong đợi | Trạng thái |
@@ -147,8 +161,12 @@ Chạy bằng `npm run test:integration` trên Supabase local. Kết quả 16/12
 | TC-I-10 | TC-I-07 chạy **4 tổ hợp**: theo vị trí / tự do × có / không 50/50. Kiểm tra thêm: server quay đúng người 50/50, chia xen kẽ, vị trí khớp `placeLottery` của engine; không pick được người 50/50; reset xóa kết quả quay, bắt đầu lại thì quay lại. Đã chạy lặp 8 lần (32 trận), đều pass. | BR-PM, BR-FF | ✅ |
 | TC-I-11 | Bình luận: người xem / đội trưởng / Admin / token giả → nhãn đúng do server gắn; server tự chuẩn hóa và kiểm tra độ dài; gửi dồn → `RATE_LIMITED`; đội trưởng xóa → FORBIDDEN, Admin xóa được; nhận tín hiệu realtime `comments:{id}` | BR-CM | ✅ |
 | TC-I-12 | Nâng cấp DB đang có phiên pick dở (2 migration cũ) lên v0.3: phiên cũ tự thành "theo vị trí", pick tiếp và bình luận bình thường | — | ✅ (thủ công, 17/12) |
+| TC-I-13 | v0.4 trọn vòng: ghi kết quả khi đang pick → INVALID_STATE; đội trưởng ghi → FORBIDDEN; giá trị lạ → INVALID_INPUT; 3 trận thắng/hòa/thua, đổi và xóa kết quả; `list_matches` đúng thứ tự; **`get_player_stats` khớp 100% `computePlayerStats` của engine** (tính lại từ toàn bộ trận); khách không có trong bảng; reset bỏ kết quả. Tua giờ quá 48h: trận xong vẫn xem được, token đội trưởng thành người xem, reset / bình luận → SESSION_EXPIRED, đọc bình luận được, Admin vẫn sửa kết quả; `purge_expired` giữ trận xong, xóa hash IP, xóa phiên chưa xong. Admin xóa trận → NOT_FOUND, thống kê tính lại. Chạy lặp 4 lần, đều pass. | BR-MR, BR-HS, BR-ST, BR-LC-07, BR-CM-06 | ✅ |
+| TC-I-14 | Nâng cấp DB v0.2 có 1 trận đã xong + 1 phiên pick dở → chạy v0.3 rồi v0.4: trận cũ hiện trong lịch sử (chưa có kết quả), ghi kết quả được, thống kê đúng 4 người; phiên pick dở giữ nguyên; chạy lại v0.4 lần 2 không lỗi | — | ✅ (thủ công, 17/12) |
 
 **E2E UI + Supabase** (script Playwright, mỗi vai một browser context riêng): sai mã Admin không vào được; trang "/" chỉ xem; token giả chỉ xem; đội trưởng pick qua UI, người xem ở context khác thấy lượt pick sau khoảng 0,5–0,7 giây (realtime, không đợi polling); đội sau bị bắt đúng vị trí; Admin kết thúc thì người xem thấy màn kết quả. Không có lỗi console. Phát hiện và sửa: modal xác nhận bị panel lịch sử đè lên, do bị render bên trong panel có `backdrop-filter`; nay render qua portal.
+
+**E2E v0.4** (21 kiểm tra, đều pass, không lỗi console): "/" khi không có phiên đang diễn ra hiện trận gần nhất + 2 trận trước + bảng % thắng; người xem không thấy nút cập nhật kết quả; Admin chọn "Đỏ thắng" → "/" ở trình duyệt khác hiện băng kết quả và bảng % thắng có thêm người (realtime); bấm trận cũ → `/m/{code}` có kết quả + đội hình, không có lịch sử pick / bình luận; Admin xóa trận trong trang Admin (có hỏi xác nhận); Admin tạo phiên mới → "/" chỉ hiện phiên đó, ẩn lịch sử và % thắng; trận cũ vẫn mở được bằng link `/m/`.
 
 ## 8. Cách chạy
 

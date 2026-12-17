@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AppHeader } from '@/components/layout/AppHeader'
 import { isDraftError } from '@/domain/errors'
+import { isViewable } from '@/domain/history'
 import type { SetupInput } from '@/domain/setup'
 import type { RosterMember } from '@/domain/types'
 import { DevPanel } from '@/features/dev/DevPanel'
 import { DraftRoom } from '@/features/draft/DraftRoom'
+import { MatchHistory } from '@/features/history/MatchHistory'
 import { ResultView } from '@/features/result/ResultView'
 import { SetupForm } from '@/features/setup/SetupForm'
 import { ShareLinks } from '@/features/waiting/ShareLinks'
@@ -21,8 +23,9 @@ import { ExpiredPage } from './ExpiredPage'
 /**
  * Hiển thị một phiên — chọn màn hình theo trạng thái phiên + vai trò người xem.
  * Dùng chung cho: "/" (phiên hiện tại, chỉ xem), "/s/:code" (xem hoặc đội trưởng), "/admin/s/:code" (Admin).
+ * `home`: đang ở "/" — trận đã xong thì hiện thêm lịch sử các trận trước + % thắng bên dưới (BR-HS).
  */
-export function SessionScreen({ code, token, adminArea }: { code: string; token?: string; adminArea?: boolean }) {
+export function SessionScreen({ code, token, adminArea, home }: { code: string; token?: string; adminArea?: boolean; home?: boolean }) {
   const upper = code.toUpperCase()
   useSessionConnection(upper, token)
   usePresence(upper)
@@ -32,7 +35,8 @@ export function SessionScreen({ code, token, adminArea }: { code: string; token?
   const isAdmin = view?.viewer.role === 'ADMIN'
   const roster = useRoster(isAdmin && view?.snapshot.status === 'CREATED' ? token : undefined)
 
-  const expiredClientSide = !!view && now >= view.snapshot.expiresAt
+  // Trận đã chia đội xong được giữ làm lịch sử, không hết hạn (BR-LC-07)
+  const expiredClientSide = !!view && !isViewable(view.snapshot, now)
   useEffect(() => {
     if (expiredClientSide) void refresh()
   }, [expiredClientSide, refresh])
@@ -111,6 +115,7 @@ export function SessionScreen({ code, token, adminArea }: { code: string; token?
       <AnimatePresence mode="wait">
         <motion.main key={`${snapshot.status}-${isAdmin}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
           {screen}
+          {home && snapshot.status === 'COMPLETED' && <MatchHistory excludeCode={snapshot.code} refreshKey={snapshot.version} />}
         </motion.main>
       </AnimatePresence>
       <DevPanel snapshot={snapshot} />

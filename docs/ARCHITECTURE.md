@@ -105,9 +105,12 @@ Mỗi method của `DraftService` tương ứng với một Postgres function. T
 | Method | RPC | Quyền | Trạng thái hợp lệ |
 |---|---|---|---|
 | verifyAdmin / getRoster / saveRoster / listSessions | `verify_admin`, `get_roster`, `save_roster`, `list_sessions` | Admin (mã CLB) | — |
-| getCurrentSessionCode | `get_current_session()` | Công khai | Phiên mới nhất còn hạn |
+| getCurrentSessionCode | `get_current_session()` | Công khai | Phiên đang diễn ra mới nhất; không có thì trận đã xong gần nhất (BR-HS-01) |
+| listMatches | `list_matches()` | Công khai | Các phiên COMPLETED |
+| getPlayerStats | `get_player_stats()` | Công khai | Trận COMPLETED đã có kết quả (BR-ST) |
+| deleteSession | `delete_session(p_code, p_token)` | Admin | Mọi trạng thái (BR-HS-04) |
 | createSession | `create_session(p_key, p_payload jsonb)` | Admin (mã CLB) | — |
-| getSession | `get_session(p_code, p_token)` | Mọi vai trò | Chưa hết hạn |
+| getSession | `get_session(p_code, p_token)` | Mọi vai trò | Chưa hết hạn, **hoặc** COMPLETED (sau 48h token đội trưởng thành người xem) |
 | updateSetup | `update_setup(p_code, p_token, p_payload)` | Admin | CREATED |
 | openWaitingRoom | `open_waiting_room(p_code, p_token)` | Admin | CREATED |
 | reopenSetup | `reopen_setup(p_code, p_token)` | Admin | WAITING, chưa tung |
@@ -118,7 +121,8 @@ Mỗi method của `DraftService` tương ứng với một Postgres function. T
 | resolveBlocked | `resolve_blocked(p_code, p_token, p_resolution, p_expected_turn_no)` | Admin | DRAFTING, lượt bị chặn |
 | resetDraft | `reset_draft(p_code, p_token)` | Admin | DRAFTING / COMPLETED |
 | endDraft | `end_draft(p_code, p_token)` | Admin | DRAFTING |
-| listComments | `list_comments(p_code)` | Công khai | Chưa hết hạn |
+| setMatchResult | `set_match_result(p_code, p_token, p_result)` — `HOME` / `AWAY` / `DRAW` / null | Admin | COMPLETED (kể cả sau 48h) |
+| listComments | `list_comments(p_code)` | Công khai | Chưa hết hạn, hoặc COMPLETED |
 | postComment | `post_comment(p_code, p_token, p_author_name, p_body)` | Mọi người (token chỉ để gắn nhãn) | Chưa hết hạn |
 | deleteComment | `delete_comment(p_code, p_token, p_comment_id)` | Admin | — |
 

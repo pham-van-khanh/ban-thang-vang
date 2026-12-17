@@ -43,6 +43,8 @@ function session(players: Player[], opts: Partial<DraftSnapshot> = {}): DraftSna
     freePositionTurnNo: null,
     completedReason: null,
     completedAt: null,
+    matchResult: null,
+    resultAt: null,
     version: 1,
     ...opts,
   }

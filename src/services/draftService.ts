@@ -12,8 +12,9 @@
  *  - Người xem: không cần gì.
  */
 import type { BlockedResolution } from '@/domain/draftEngine'
+import type { MatchSummary, PlayerStat } from '@/domain/history'
 import type { SetupInput } from '@/domain/setup'
-import type { DraftSnapshot, Position, RosterMember, SessionComment, SessionStatus, Side, Viewer } from '@/domain/types'
+import type { DraftSnapshot, MatchResult, Position, RosterMember, SessionComment, SessionStatus, Side, Viewer } from '@/domain/types'
 
 export interface SessionView {
   snapshot: DraftSnapshot
@@ -34,6 +35,10 @@ export interface SessionSummary {
   status: SessionStatus
   createdAt: number
   expiresAt: number
+  completedAt: number | null
+  matchResult: MatchResult | null
+  /** Tên + màu hai đội (để hiện kết quả). */
+  teams: Record<Side, { name: string; color: string }>
   playerCount: number
 }
 
@@ -57,10 +62,19 @@ export interface DraftService {
   getRoster(adminKey: string): Promise<RosterMember[]>
   saveRoster(adminKey: string, members: RosterMember[]): Promise<void>
   listSessions(adminKey: string): Promise<SessionSummary[]>
+  /** BR-HS-04: xóa hẳn một phiên / trận (kể cả bình luận). Thống kê tự tính lại. */
+  deleteSession(adminKey: string, code: string): Promise<void>
 
   // Công khai
-  /** Phiên mới nhất còn hạn — trang "/" hiển thị phiên này ở chế độ xem. */
+  /**
+   * Phiên hiển thị ở "/" (BR-HS-01): phiên đang diễn ra (chưa pick xong, còn hạn) mới nhất;
+   * nếu không có thì trận đã chia đội xong gần nhất.
+   */
   getCurrentSessionCode(): Promise<string | null>
+  /** Các trận đã chia đội xong, mới nhất trước (BR-HS-02). */
+  listMatches(): Promise<MatchSummary[]>
+  /** Hiệu suất chiến thắng của thành viên trong danh sách đội (BR-ST). */
+  getPlayerStats(): Promise<PlayerStat[]>
   getSession(code: string, token?: string): Promise<SessionView>
 
   // Admin — phiên (token = adminKey)
@@ -74,6 +88,8 @@ export interface DraftService {
   resetDraft(code: string, token: string): Promise<void>
   endDraft(code: string, token: string): Promise<void>
   resolveBlocked(code: string, token: string, resolution: BlockedResolution, expectedTurnNo: number): Promise<void>
+  /** BR-MR: ghi / đổi kết quả trận (null = xóa kết quả). Được cả sau 48h. */
+  setMatchResult(code: string, token: string, result: MatchResult | null): Promise<void>
 
   // Captain (token = token đội trưởng)
   makePick(code: string, token: string, req: PickRequest): Promise<void>

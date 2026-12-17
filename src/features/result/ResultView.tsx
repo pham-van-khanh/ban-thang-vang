@@ -5,19 +5,18 @@ import { useRef, useState } from 'react'
 import { availablePlayers, lineupIssues } from '@/domain/draftEngine'
 import type { DraftSnapshot, Side, Viewer } from '@/domain/types'
 import { Avatar } from '@/components/ui/avatar'
-import { PositionBadge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { copyText, sessionUrl } from '@/lib/links'
+import { useServerNow } from '@/hooks/useNow'
 import { formatDateTime } from '@/lib/time'
-import { alpha } from '@/lib/utils'
 import { useSessionStore } from '@/store/sessionStore'
 import { toast } from '@/store/toastStore'
 import { PickHistory } from '@/features/draft/PickHistory'
-import { Pitch } from '@/features/draft/Pitch'
 import { teamView } from '@/features/draft/selectors'
 import { CommentsPanel } from '../comments/CommentsPanel'
-import { FiftyTag } from '../draft/FiftyTag'
+import { MatchResultControl, ResultBanner, resultLabel } from './MatchResult'
+import { TeamLineups } from './TeamLineups'
 
 /** Screen 05 — Draft Result. */
 export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; viewer: Viewer }) {
@@ -28,6 +27,8 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
   const pending = useSessionStore((s) => s.pending)
   const issues = lineupIssues(snapshot)
   const unpicked = availablePlayers(snapshot)
+  // BR-LC-07: quá 48h thì trận chỉ còn để xem (không reset / bình luận thêm được nữa)
+  const archived = useServerNow(30_000) >= snapshot.expiresAt
 
   const exportImage = async () => {
     if (!captureRef.current) return
@@ -56,6 +57,7 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
 
   const copySummary = async () => {
     const lines = [`⚽ ${snapshot.matchName} — Sơ đồ ${snapshot.formation.name}`]
+    if (snapshot.matchResult) lines.push(`🏆 Kết quả: ${resultLabel(snapshot.matchResult, snapshot.teams)}`)
     for (const side of ['HOME', 'AWAY'] as Side[]) {
       const t = snapshot.teams[side]
       const v = teamView(snapshot, side)
@@ -84,11 +86,14 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
           <Button variant="ghost" onClick={async () => (await copyText(sessionUrl(snapshot.code))) && toast.success('Đã sao chép link kết quả')}>
             <Link2 className="size-4" /> Link
           </Button>
-          {viewer.role === 'ADMIN' && (
+          {viewer.role === 'ADMIN' && !archived && (
             <Button variant="danger" onClick={() => setConfirmReset(true)}><RotateCcw className="size-4" /> Reset</Button>
           )}
         </div>
       </motion.div>
+
+      <ResultBanner snapshot={snapshot} />
+      <MatchResultControl snapshot={snapshot} viewer={viewer} />
 
       {issues.length > 0 && (
         <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">
@@ -107,34 +112,7 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
           <div className="font-display text-lg font-bold uppercase tracking-wider">{snapshot.matchName}</div>
           <div className="font-display text-xs font-bold tracking-[0.2em] text-muted">PICK ĐỘI · {snapshot.formation.name}</div>
         </div>
-        <div className="grid gap-3 md:grid-cols-2">
-          {(['HOME', 'AWAY'] as Side[]).map((side, i) => {
-            const team = snapshot.teams[side]
-            const v = teamView(snapshot, side)
-            return (
-              <motion.div key={side} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 * i }}
-                className="flex flex-col gap-2 rounded-xl border p-3" style={{ borderColor: alpha(team.color, 0.5), background: alpha(team.color, 0.06) }}>
-                <div className="flex items-baseline justify-between">
-                  <div className="font-display text-xl font-bold uppercase tracking-wide" style={{ color: team.color }}>{team.name}</div>
-                  <div className="text-xs text-muted">{v.starters.length} chính thức · {v.subs.length} dự bị · tổng {v.starters.length + v.subs.length}</div>
-                </div>
-                <Pitch team={team} view={v} />
-                <div>
-                  <div className="hud-label mb-1">Dự bị</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {v.subs.length === 0 && <span className="text-xs text-muted">—</span>}
-                    {v.subs.map((m) => (
-                      <span key={m.playerId} className="inline-flex items-center gap-1 rounded-md bg-white/5 px-1.5 py-0.5 text-xs">
-                        <PositionBadge position={m.position} /> {m.player.fullName}
-                        {m.isRandom && <FiftyTag />}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </motion.div>
-            )
-          })}
-        </div>
+        <TeamLineups snapshot={snapshot} />
       </div>
 
       {unpicked.length > 0 && (
@@ -156,7 +134,7 @@ export function ResultView({ snapshot, viewer }: { snapshot: DraftSnapshot; view
       </div>
 
       <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Reset lượt pick?">
-        <p className="text-sm text-muted">Xóa toàn bộ kết quả pick và quay về Phòng chờ. Kết quả tung đồng xu giữ nguyên, thời hạn phiên không thay đổi.</p>
+        <p className="text-sm text-muted">Xóa toàn bộ kết quả pick và quay về Phòng chờ. Kết quả tung đồng xu giữ nguyên, thời hạn phiên không thay đổi.{snapshot.matchResult && ' Kết quả trận đã cập nhật cũng bị xóa.'}</p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirmReset(false)}>Hủy</Button>
           <Button variant="danger" loading={pending === 'reset'} onClick={async () => { await run('reset', (svc, c, t) => svc.resetDraft(c, t), 'Đã reset lượt pick'); setConfirmReset(false) }}>Reset</Button>
